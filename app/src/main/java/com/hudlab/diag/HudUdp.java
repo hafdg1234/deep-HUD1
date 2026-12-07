@@ -11,10 +11,25 @@ public class HudUdp {
     private final String host;
     private final int port;
     private DatagramSocket sock;
+    private InetAddress addr;
+    private long addrBackoffUntil = 0;
 
     public HudUdp(String host, int port) {
         this.host = host;
         this.port = port;
+    }
+
+    /** 只解析一次：之前每发一个包都 getByName()，16 片就是 16 次 DNS，单帧就 700ms */
+    private InetAddress addr() throws Exception {
+        if (addr != null) return addr;
+        if (System.currentTimeMillis() < addrBackoffUntil) throw new Exception("地址解析退避中: " + host);
+        try {
+            addr = InetAddress.getByName(host);
+            return addr;
+        } catch (Exception e) {
+            addrBackoffUntil = System.currentTimeMillis() + 5000;
+            throw e;
+        }
     }
 
     public String host() {
@@ -34,27 +49,30 @@ public class HudUdp {
 
     public synchronized void send(byte[] data) {
         try {
-            DatagramPacket p = new DatagramPacket(data, data.length,
-                    InetAddress.getByName(host), port);
+            DatagramPacket p = new DatagramPacket(data, data.length, addr(), port);
             socket().send(p);
         } catch (Throwable t) {
-            XLog.line("UDP 发送失败: " + t);
+            XLog.line("UDP 发送失败: " + t.getMessage());
         }
     }
 
     public synchronized int sendAll(List<byte[]> list, int gapMs) {
         int ok = 0;
-        for (byte[] b : list) {
-            try {
-                DatagramPacket p = new DatagramPacket(b, b.length,
-                        InetAddress.getByName(host), port);
-                socket().send(p);
-                ok++;
-                if (gapMs > 0) Thread.sleep(gapMs);
-            } catch (Throwable t) {
-                XLog.line("UDP 发送失败(片): " + t);
-                break;
+        try {
+            InetAddress a = addr();
+            for (byte[] b : list) {
+                try {
+                    DatagramPacket p = new DatagramPacket(b, b.length, a, port);
+                    socket().send(p);
+                    ok++;
+                    if (gapMs > 0) Thread.sleep(gapMs);
+                } catch (Throwable t) {
+                    XLog.line("UDP 发送失败(片): " + t.getMessage());
+                    break;
+                }
             }
+        } catch (Throwable t) {
+            XLog.line("UDP 发送失败: " + t.getMessage());
         }
         return ok;
     }
@@ -66,7 +84,7 @@ public class HudUdp {
             s = new DatagramSocket();
             s.setSoTimeout(500);
             byte[] q = HudProto.hudh();
-            s.send(new DatagramPacket(q, q.length, InetAddress.getByName(host), port));
+            s.send(new DatagramPacket(q, q.length, addr(), port));
             byte[] buf = new byte[128];
             DatagramPacket r = new DatagramPacket(buf, buf.length);
             long t0 = System.currentTimeMillis();

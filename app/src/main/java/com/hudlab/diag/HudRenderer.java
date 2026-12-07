@@ -45,13 +45,17 @@ public class HudRenderer {
     public Bitmap render(AmapState s, HudConfig c, int fuelPct) {
         canvas.drawColor(Color.TRANSPARENT);
 
-        // 底部渐变底板：把原厂车速盖住
+        // 右侧安全区：态势感知 300..400、ACC 限速 400..480 一律不画
+        canvas.save();
+        canvas.clipRect(0, 0, c.safeRightX, H);
+
+        // 底板：盖住原厂车速 + 原厂转弯箭头
         fill.setStyle(Paint.Style.FILL);
         fill.setColor((c.bandAlpha << 24) | (C_BG & 0xFFFFFF));
         path.reset();
         path.moveTo(0, c.bandY);
-        path.lineTo(W, c.bandY);
-        path.lineTo(W, H);
+        path.lineTo(c.bandX2, c.bandY);
+        path.lineTo(c.bandX2, H);
         path.lineTo(0, H);
         path.close();
         canvas.drawPath(path, fill);
@@ -65,6 +69,8 @@ public class HudRenderer {
         if (c.showTurn) drawTurnBlock(c, s);
         if (c.showDistBar) drawDistBar(c, s);
         if (c.showLanes) drawLanes(c, s);
+
+        canvas.restore();
         return bmp;
     }
 
@@ -98,7 +104,7 @@ public class HudRenderer {
 
     private void drawEta(HudConfig c, AmapState s) {
         rect.set(c.etaX, c.etaY, c.etaX + c.etaW, c.etaY + c.etaH);
-        fill.setColor(0xB407090C);
+        fill.setColor(0xF00A0D12);
         canvas.drawRoundRect(rect, 8, 8, fill);
 
         int x = c.etaX + 10;
@@ -137,12 +143,13 @@ public class HudRenderer {
         if (s.etaText != null) {
             int i = s.etaText.indexOf(':');
             if (i > 0) {
-                for (int k = i - 1; k >= 0 && k >= i - 2; k--) {
-                    char ch = s.etaText.charAt(k);
-                    if (ch >= '0' && ch <= '9') {
-                        String t = s.etaText.substring(k, Math.min(i + 3, s.etaText.length()));
-                        if (t.matches("\\d{1,2}:\\d{2}")) return t;
-                    }
+                // 从冒号前两位开始试，其次一位：预计11:43到达 -> 11:43
+                int[] starts = new int[]{i - 2, i - 1};
+                for (int k : starts) {
+                    if (k < 0) continue;
+                    int end = Math.min(i + 3, s.etaText.length());
+                    String t = s.etaText.substring(k, end);
+                    if (t.matches("\\d{1,2}:\\d{2}")) return t;
                 }
             }
         }

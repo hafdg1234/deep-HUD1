@@ -13,25 +13,32 @@ import java.io.FileOutputStream;
  */
 public class HudConfig {
 
-    public int bandY = 118;
-    public int bandAlpha = 205;
+    /** 布局版本：默认值改了就要 +1，旧文件会自动被覆盖 */
+    public static final int CFG_VERSION = 3;
 
-    public int speedX = 240, speedY = 190, speedSize = 62;
-    public int unitX = 240, unitY = 220, unitSize = 13;
-    public int clockX = 78, clockY = 186, clockSize = 24;
+    // 右侧安全区：x >= safeRightX 一律不画（态势感知 300..400、ACC 限速 400..480）
+    public int safeRightX = 300;
 
-    public int fuelX1 = 30, fuelX2 = 178, fuelY = 214, fuelH = 5;
+    public int bandY = 76;
+    public int bandX2 = 300;
+    public int bandAlpha = 238;
 
-    public int limitX = 322, limitY = 190, limitR = 21;
+    public int speedX = 152, speedY = 196, speedSize = 62;
+    public int unitX = 152, unitY = 224, unitSize = 12;
+    public int clockX = 46, clockY = 180, clockSize = 22;
 
-    public int etaX = 10, etaY = 24, etaW = 150, etaH = 76;
+    public int fuelX1 = 16, fuelX2 = 132, fuelY = 214, fuelH = 5;
 
-    public int turnX = 356, turnY = 150, turnSize = 24;
-    public int turnDistX = 404, turnDistY = 152, turnDistSize = 18;
+    public int limitX = 254, limitY = 192, limitR = 20;
 
-    public int distX1 = 348, distX2 = 472, distY = 212, distH = 5;
+    public int etaX = 6, etaY = 22, etaW = 146, etaH = 78;
 
-    public int lightX = 240, lightY = 26, lightSize = 18, lightGap = 8;
+    public int turnX = 196, turnY = 120, turnSize = 24;
+    public int turnDistX = 224, turnDistY = 128, turnDistSize = 17;
+
+    public int distX1 = 168, distX2 = 294, distY = 214, distH = 5;
+
+    public int lightX = 96, lightY = 112, lightSize = 18, lightGap = 8;
 
     public boolean showSpeed = true;
     public boolean showClock = true;
@@ -43,7 +50,7 @@ public class HudConfig {
     public boolean showLights = true;
     public boolean showLanes = false;
 
-    public int laneX = 400, laneY = 60, laneSize = 26;
+    public int laneX = 240, laneY = 60, laneSize = 26;
 
     public static File file(Context ctx) {
         File dir = ctx.getExternalFilesDir(null);
@@ -65,8 +72,16 @@ public class HudConfig {
             int n = in.read(b);
             in.close();
             JSONObject o = new JSONObject(new String(b, 0, n, "UTF-8"));
+            int ver = o.optInt("cfgVersion", 0);
+            if (ver < CFG_VERSION) {
+                XLog.line("layout.json 版本 " + ver + " < " + CFG_VERSION + "，已用新默认值覆盖");
+                c.save(ctx);
+                return c;
+            }
             c.bandY = o.optInt("bandY", c.bandY);
+            c.bandX2 = o.optInt("bandX2", c.bandX2);
             c.bandAlpha = o.optInt("bandAlpha", c.bandAlpha);
+            c.safeRightX = o.optInt("safeRightX", c.safeRightX);
             c.speedX = o.optInt("speedX", c.speedX);
             c.speedY = o.optInt("speedY", c.speedY);
             c.speedSize = o.optInt("speedSize", c.speedSize);
@@ -119,8 +134,11 @@ public class HudConfig {
     public void save(Context ctx) {
         try {
             JSONObject o = new JSONObject();
+            o.put("cfgVersion", CFG_VERSION);
             o.put("bandY", bandY);
+            o.put("bandX2", bandX2);
             o.put("bandAlpha", bandAlpha);
+            o.put("safeRightX", safeRightX);
             o.put("speedX", speedX);
             o.put("speedY", speedY);
             o.put("speedSize", speedSize);
