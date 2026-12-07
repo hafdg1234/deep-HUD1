@@ -343,31 +343,51 @@ public class HudRenderer {
 
     // ---------------- 红绿灯 ----------------
 
-    /** 红绿灯：彩色箭头 + 右侧竖排倒计时（十位在上、个位在下） */
+    /**
+     * 红绿灯：左转/直行/右转 竖排三行，读秒在各自右侧竖排。
+     * 只有一个方向有数据时（导航中）只画那一行，并在中间行。
+     */
     private void drawLights(HudConfig c, AmapState s) {
-        if (s.lightExpired()) return;
-        int live = s.lightLive();
-        if (!s.lightValid || live < 0) return;
+        int[] order = {1, 2, 4};
+        int fresh = s.lightCount(order);
+        if (fresh <= 0) return;
+        boolean single = fresh == 1;
 
-        int color;
-        switch (s.lightColor) {
-            case 1: color = C_RED; break;
-            case 4: color = C_GREEN; break;
-            case 2:
-            case 3: color = C_YELLOW; break;
-            default: color = C_DIM; break;
+        for (int i = 0; i < order.length; i++) {
+            int k = order[i];
+            boolean ok = s.lightFresh(k);
+            if (single && !ok) continue;
+
+            float y = single ? c.lightY + c.lightRowGap : c.lightY + i * c.lightRowGap;
+            int color = 0x30FFFFFF;
+            int live = -1;
+            if (ok) {
+                AmapState.LightState l = s.light(k);
+                color = colorOf(l.color);
+                live = s.lightLive(k);
+            }
+            drawTurnArrow(c.lightX, y, c.lightSize, lightDirIcon(k), color);
+            if (live < 0) continue;
+
+            num.setTextAlign(Paint.Align.CENTER);
+            num.setColor(color);
+            num.setTextSize(c.cdSize);
+            String t = String.valueOf(live);
+            float yy = y + c.cdSize * 0.34f - (t.length() - 1) * c.cdGap * 0.5f;
+            for (int j = 0; j < t.length(); j++) {
+                canvas.drawText(String.valueOf(t.charAt(j)), c.cdX, yy, num);
+                yy += c.cdGap;
+            }
         }
+    }
 
-        drawTurnArrow(c.lightX, c.lightY, c.lightSize, lightDirIcon(s.lightDir), color);
-
-        num.setTextAlign(Paint.Align.CENTER);
-        num.setColor(color);
-        num.setTextSize(c.cdSize);
-        String t = String.valueOf(live);
-        float y = c.cdY + c.cdSize * 0.85f;
-        for (int i = 0; i < t.length(); i++) {
-            canvas.drawText(String.valueOf(t.charAt(i)), c.cdX, y, num);
-            y += c.cdGap;
+    private int colorOf(int lightColor) {
+        switch (lightColor) {
+            case 1: return C_RED;
+            case 4: return C_GREEN;
+            case 2:
+            case 3: return C_YELLOW;
+            default: return C_DIM;
         }
     }
 
@@ -386,10 +406,11 @@ public class HudRenderer {
 
     private void drawLanes(HudConfig c, AmapState s) {
         if (!s.laneValid || s.laneIcons.length == 0) return;
-        int n = s.laneIcons.length;
-        float gap = 4f;
-        float w = c.laneSize * 0.55f;
+        int n = Math.min(s.laneIcons.length, 5);
         float h = c.laneSize;
+        float cell = Math.min(24f, h * 0.8f);     // 单个箭头格宽
+        float w = cell * 0.72f;
+        float gap = (c.laneSize > 0 ? 3f : 3f);
         float totalW = n * w + (n - 1) * gap;
         float x0 = c.laneX - totalW / 2f;
         float top = c.laneY;
@@ -402,22 +423,24 @@ public class HudRenderer {
             float cx = x0 + i * (w + gap) + w / 2f;
             boolean advised = s.laneAdvised[i];
             int col = advised ? 0xFFFFFFFF : 0x59FFFFFF;
-            stroke.setStrokeWidth(advised ? 3.2f : 2.2f);
+            float half = w * 0.5f;
+            float base = top + h;
+            float headY = top + h * 0.34f;
+
+            stroke.setStrokeWidth(advised ? 3f : 2f);
             stroke.setStrokeCap(Paint.Cap.ROUND);
             stroke.setColor(col);
-            float base = top + h;
-            float mid = top + h * 0.42f;
             path.reset();
             path.moveTo(cx, base);
-            path.lineTo(cx, mid);
+            path.lineTo(cx, headY);
             canvas.drawPath(path, stroke);
-            fill.setColor(col);
+
+            stroke.setStrokeWidth(advised ? 3f : 2f);
             path.reset();
-            path.moveTo(cx, top + 2);
-            path.lineTo(cx - w * 0.62f, mid);
-            path.lineTo(cx + w * 0.62f, mid);
-            path.close();
-            canvas.drawPath(path, fill);
+            path.moveTo(cx - half, headY + half * 0.9f);
+            path.lineTo(cx, top + 2);
+            path.lineTo(cx + half, headY + half * 0.9f);
+            canvas.drawPath(path, stroke);
         }
     }
 

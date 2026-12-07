@@ -14,7 +14,7 @@ import java.io.FileOutputStream;
 public class HudConfig {
 
     /** 布局版本：默认值改了就要 +1，旧文件会自动被覆盖 */
-    public static final int CFG_VERSION = 5;
+    public static final int CFG_VERSION = 6;
 
     // 左区：x < safeRightX（避开态势感知 300..400）
     public int safeRightX = 300;
@@ -36,14 +36,14 @@ public class HudConfig {
     // 车道箭头：态势感知上方 300..400 × 0..40
     public boolean showLaneTop = true;
 
-    public int speedX = 150, speedY = 190, speedSize = 62;
-    public int unitX = 150, unitY = 222, unitSize = 12;
-    public int clockX = 46, clockY = 182, clockSize = 22;
+    public int speedX = 205, speedY = 192, speedSize = 64;
+    public int unitX = 205, unitY = 226, unitSize = 12;
+    public int clockX = 46, clockY = 188, clockSize = 22;
 
     public int fuelX1 = 16, fuelX2 = 132, fuelY = 214, fuelH = 5;
 
-    // 限速牌放在右竖条（态势感知右侧 400..480 × 100..240）
-    public int limitX = 440, limitY = 118, limitR = 16;
+    // 限速牌回到车速右侧（左区）
+    public int limitX = 270, limitY = 200, limitR = 16;
 
     public int etaX = 6, etaY = 22, etaW = 146, etaH = 78;
 
@@ -53,8 +53,9 @@ public class HudConfig {
 
     public int distX1 = 392, distX2 = 472, distY = 228, distH = 5;
 
-    public int lightX = 412, lightY = 162, lightSize = 26, lightGap = 8;
-    public int cdX = 448, cdY = 140, cdSize = 24, cdGap = 24;
+    public int lightX = 414, lightY = 120, lightSize = 24, lightGap = 8;
+    public int lightRowGap = 34;
+    public int cdX = 452, cdY = 120, cdSize = 19, cdGap = 18;
 
     public boolean showSpeed = true;
     public boolean showClock = true;
@@ -66,7 +67,7 @@ public class HudConfig {
     public boolean showLights = true;
     public boolean showLanes = true;
 
-    public int laneX = 350, laneY = 4, laneSize = 30;
+    public int laneX = 350, laneY = 6, laneSize = 26;
 
     public static File file(Context ctx) {
         File dir = ctx.getExternalFilesDir(null);
@@ -109,6 +110,7 @@ public class HudConfig {
             c.cdY = o.optInt("cdY", c.cdY);
             c.cdSize = o.optInt("cdSize", c.cdSize);
             c.cdGap = o.optInt("cdGap", c.cdGap);
+            c.lightRowGap = o.optInt("lightRowGap", c.lightRowGap);
             c.speedX = o.optInt("speedX", c.speedX);
             c.speedY = o.optInt("speedY", c.speedY);
             c.speedSize = o.optInt("speedSize", c.speedSize);
@@ -177,6 +179,7 @@ public class HudConfig {
             o.put("cdY", cdY);
             o.put("cdSize", cdSize);
             o.put("cdGap", cdGap);
+            o.put("lightRowGap", lightRowGap);
             o.put("speedX", speedX);
             o.put("speedY", speedY);
             o.put("speedSize", speedSize);

@@ -28,12 +28,74 @@ public class AmapState {
     public volatile int trafficLightNum = -1;
     public volatile int naviState = -1;
 
-    // 红绿灯（只有最近一个路口的一盏）
-    public volatile boolean lightValid = false;
-    public volatile int lightColor = -1;    // 1红 2/3黄 4绿
-    public volatile int lightDir = -1;
-    public volatile int lightCd = -1;
-    public volatile long lightTs = 0;
+    // 红绿灯：按方向分别存（1 左 / 2 直 / 3 掉头 / 4 右）
+    public static class LightState {
+        public volatile int color = -1;   // 1红 2/3黄 4绿
+        public volatile int cd = -1;
+        public volatile long ts = 0;
+    }
+
+    private final java.util.Map<Integer, LightState> lights =
+            new java.util.concurrent.ConcurrentHashMap<Integer, LightState>();
+
+    /** 把高德的方向字节归一到 1左 / 2直 / 3掉头 / 4右 */
+    public static int dirKey(int raw) {
+        if (raw == 1) return 1;
+        if (raw == 3) return 3;
+        if (raw == 4) return 4;
+        return 2;
+    }
+
+    public LightState light(int key) {
+        return lights.get(key);
+    }
+
+    /** 该方向的灯是否还新鲜（2.5s 内有包） */
+    public boolean lightFresh(int key) {
+        LightState l = lights.get(key);
+        return l != null && System.currentTimeMillis() - l.ts <= 2500;
+    }
+
+    public int lightCount(int[] keys) {
+        int n = 0;
+        for (int k : keys) if (lightFresh(k)) n++;
+        return n;
+    }
+
+    public void putLight(int dirRaw, int color, int cd) {
+        int k = dirKey(dirRaw);
+        LightState l = lights.get(k);
+        if (l == null) {
+            l = new LightState();
+            lights.put(k, l);
+        }
+        l.color = color;
+        l.cd = cd;
+        l.ts = System.currentTimeMillis();
+    }
+
+    public void touchLight(int dirRaw) {
+        int k = dirKey(dirRaw);
+        LightState l = lights.get(k);
+        if (l != null) l.ts = System.currentTimeMillis();
+    }
+
+    public void clearLights() {
+        lights.clear();
+    }
+
+    public String lightSummary() {
+        StringBuilder sb = new StringBuilder();
+        int[] order = {1, 2, 4};
+        for (int k : order) {
+            LightState l = lights.get(k);
+            if (l == null) continue;
+            boolean fresh = System.currentTimeMillis() - l.ts <= 2500;
+            sb.append(k).append(':').append(l.color).append('/').append(l.cd)
+                    .append(fresh ? "" : "?").append(' ');
+        }
+        return sb.toString().trim();
+    }
 
     // 车道
     public volatile boolean laneValid = false;
@@ -46,21 +108,13 @@ public class AmapState {
     public volatile double gpsSpeed = -1;
     private volatile long gpsTs = 0;
 
-    /** 车速：GPS 优先（3s 内有效），高德兜底；减速立即跟随，加速缓动；静止归零 */
-    private double smoothSpeed = 0;
-
+    /** 车速：先只用高德 CUR_SPEED（他要的是零延迟），GPS 仅当高德没数据时兑底；不做平滑 */
     public int speedKmh() {
-        double target;
-        long now = System.currentTimeMillis();
-        boolean gpsOk = gpsSpeed >= 0 && now - gpsTs < 3000;
-        if (gpsOk) target = gpsSpeed;
-        else if (curSpeed >= 0) target = curSpeed;
-        else target = smoothSpeed;
-
-        if (target < 1.5) target = 0;            // 停车时的 GPS 噪声
-        if (target <= smoothSpeed) smoothSpeed = target;   // 减速/停车：立即归位
-        else smoothSpeed += (target - smoothSpeed) * 0.45; // 加速：缓动
-        return (int) Math.round(smoothSpeed);
+        if (curSpeed >= 0) return curSpeed;
+        if (gpsSpeed >= 0 && System.currentTimeMillis() - gpsTs < 3000) {
+            return (int) Math.round(gpsSpeed);
+        }
+        return -1;
     }
 
     public void onGps(double speedMs) {
@@ -75,17 +129,13 @@ public class AmapState {
 
     /**
      * 灯的剩余秒。实测 60073 是 1Hz、读秒每秒精确 -1，
-     * 所以不能做本地衰减（否则会出现“双倍/掉得快”）。只在包停了之后隐藏。
+     * 所以不能做本地衰减（否则会出现“双倍/掉得快”）。
      */
-    public int lightLive() {
-        if (!lightValid) return -1;
-        long age = System.currentTimeMillis() - lightTs;
-        if (age > 2500) return -1;
-        return lightCd >= 0 ? lightCd : -1;
-    }
-
-    public boolean lightExpired() {
-        return lightValid && System.currentTimeMillis() - lightTs > 2500;
+    public int lightLive(int key) {
+        LightState l = lights.get(key);
+        if (l == null) return -1;
+        if (System.currentTimeMillis() - l.ts > 2500) return -1;
+        return l.cd >= 0 ? l.cd : -1;
     }
 
     // ---------------- 解析 ----------------
@@ -133,20 +183,12 @@ public class AmapState {
         int d = intOf(it, "dir", -1);
         int cd = intOf(it, "redLightCountDownSeconds", -1);
         if (st == -100) return;
-        long now = System.currentTimeMillis();
         if (st < 0) {
-            // 实测灯色切换中间会有 1~3 秒 st=-1 的过渡段：保持上一次颜色，避免灯卡闪烁
-            if (lightValid) {
-                if (cd >= 0) lightCd = cd;
-                lightTs = now;
-            }
+            // 灯色切换中间有 1~3 秒 st=-1 的过渡段：只刷新时间戳，保留上一次颜色
+            touchLight(d);
             return;
         }
-        lightColor = st;
-        lightDir = d;
-        lightCd = cd;
-        lightTs = now;
-        lightValid = cd >= 0;
+        putLight(d, st, cd);
     }
 
     private void parseCruiseLights(Intent it) {
@@ -159,27 +201,17 @@ public class AmapState {
             else if (o instanceof byte[]) js = new String((byte[]) o, "UTF-8");
             if (js == null) return;
             JSONObject root = new JSONObject(js);
-            if (root.optInt("clear", 0) == 1) { lightValid = false; return; }
+            if (root.optInt("clear", 0) == 1) { clearLights(); return; }
             JSONArray arr = root.optJSONArray("lights");
-            if (arr == null || arr.length() == 0) { lightValid = false; return; }
-            JSONObject best = null;
-            int bestWait = 9999;
+            if (arr == null || arr.length() == 0) { clearLights(); return; }
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject l = arr.getJSONObject(i);
-                int w = l.optInt("waitNum", 9999);
-                if (w < bestWait) { bestWait = w; best = l; }
+                int st = l.optInt("status", -1);
+                int dir = l.optInt("direction", -1);
+                int cd = l.optInt("countdown", -1);
+                if (dir == 8) dir = 3;
+                if (st > 0) putLight(dir, st, cd);
             }
-            if (best == null) return;
-            int st = best.optInt("status", -1);
-            int dir = best.optInt("direction", -1);
-            int cd = best.optInt("countdown", -1);
-            if (dir == 8) dir = 3;   // 左掉头当掉头
-            if (st < 0) { lightValid = false; return; }
-            lightColor = st;
-            lightDir = dir;
-            lightCd = cd;
-            lightTs = System.currentTimeMillis();
-            lightValid = cd >= 0;
         } catch (Throwable t) {
             XLog.line("解析巡航灯失败: " + t);
         }

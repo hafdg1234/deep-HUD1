@@ -81,7 +81,9 @@ public class MainActivity extends Activity {
         setContentView(buildUi());
         ensureUdp();
 
+        XLog.line("构建: cfg5 / 2026-12-07");
         XLog.line("日志: " + XLog.path());
+        XLog.line("镜像: " + XLog.mirrorPath());
         XLog.line("目标: " + udp.host() + ":" + udp.port());
 
         sniffer.start();
@@ -158,6 +160,20 @@ public class MainActivity extends Activity {
                 }),
                 button("屏蔽高德HUD", new View.OnClickListener() {
                     public void onClick(View v) { blockAmapHud(); }
+                }),
+                button("导出日志", new View.OnClickListener() {
+                    public void onClick(View v) {
+                        String p = XLog.exportCopy();
+                        if (p == null) {
+                            XLog.line("导出失败（可能没有存储权限）");
+                            android.widget.Toast.makeText(MainActivity.this,
+                                    "导出失败，请允许存储权限", android.widget.Toast.LENGTH_LONG).show();
+                        } else {
+                            XLog.line("日志已导出: " + p);
+                            android.widget.Toast.makeText(MainActivity.this,
+                                    "已导出到 Download/HudDiag", android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    }
                 }),
                 button("清空日志", new View.OnClickListener() {
                     public void onClick(View v) { logView.setText(""); }
@@ -318,10 +334,9 @@ public class MainActivity extends Activity {
     }
 
     private String fingerprint() {
-        int live = state.lightLive();
         return state.speedKmh() + "|" + state.limitedSpeed + "|" + state.icon + "|"
                 + state.segRemainDis + "|" + state.remainDis + "|" + state.remainTime + "|"
-                + state.lightColor + state.lightDir + live + "|" + fuelPct + "|"
+                + state.lightSummary() + "|" + fuelPct + "|"
                 + (state.laneValid ? state.laneIcons.length : -1) + "|"
                 + (System.currentTimeMillis() / 60000) + "|" + (state.etaText == null ? "" : state.etaText);
     }
@@ -452,11 +467,10 @@ public class MainActivity extends Activity {
     private final Runnable statusTick = new Runnable() {
         public void run() {
             if (statusView != null) {
-                int live = state.lightLive();
                 statusView.setText("车速 " + state.speedKmh() + "  限速 " + state.limitedSpeed
                         + "  段剩 " + HudRenderer.distText(state.segRemainDis)
                         + "  总剩 " + HudRenderer.distText(state.remainDis)
-                        + "  灯 " + state.lightColor + "/" + state.lightDir + " 读秒 " + live
+                        + "  灯 " + state.lightSummary()
                         + "  车道 " + (state.laneValid ? state.laneIcons.length : 0)
                         + "  帧 " + pushOk + "  油 " + (fuelPct < 0 ? "--" : fuelPct + "%"));
             }
@@ -468,8 +482,10 @@ public class MainActivity extends Activity {
 
     private void startGps() {
         try {
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 1);
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
             }
             lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
             LocationListener l = new LocationListener() {
