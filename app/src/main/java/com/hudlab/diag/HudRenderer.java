@@ -1,0 +1,390 @@
+package com.hudlab.diag;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** 480x240 全画布渲染：SU7 风格布局 */
+public class HudRenderer {
+
+    public static final int W = 480, H = 240;
+
+    private static final int C_WHITE = 0xFFFFFFFF;
+    private static final int C_DIM = 0xFF9AA4B2;
+    private static final int C_GREEN = 0xFF35D07F;
+    private static final int C_RED = 0xFFFF3B30;
+    private static final int C_YELLOW = 0xFFFFC61A;
+    private static final int C_BG = 0xFF07090C;
+
+    private final Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+    private final Canvas canvas = new Canvas(bmp);
+
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint num = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    private final RectF rect = new RectF();
+    private final SimpleDateFormat FMT = new SimpleDateFormat("HH:mm", Locale.US);
+
+    public HudRenderer() {
+        stroke.setStyle(Paint.Style.STROKE);
+        text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        num.setTypeface(Typeface.create("monospace", Typeface.BOLD));
+    }
+
+    /** 渲染一帧，返回复用的 Bitmap */
+    public Bitmap render(AmapState s, HudConfig c, int fuelPct) {
+        canvas.drawColor(Color.TRANSPARENT);
+
+        // 底部渐变底板：把原厂车速盖住
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor((c.bandAlpha << 24) | (C_BG & 0xFFFFFF));
+        path.reset();
+        path.moveTo(0, c.bandY);
+        path.lineTo(W, c.bandY);
+        path.lineTo(W, H);
+        path.lineTo(0, H);
+        path.close();
+        canvas.drawPath(path, fill);
+
+        if (c.showEta) drawEta(c, s);
+        if (c.showLights) drawLights(c, s);
+        if (c.showClock) drawClock(c);
+        if (c.showFuel) drawFuel(c, fuelPct);
+        if (c.showSpeed) drawSpeed(c, s);
+        if (c.showLimit) drawLimit(c, s);
+        if (c.showTurn) drawTurnBlock(c, s);
+        if (c.showDistBar) drawDistBar(c, s);
+        if (c.showLanes) drawLanes(c, s);
+        return bmp;
+    }
+
+    // ---------------- 车速 ----------------
+
+    private void drawSpeed(HudConfig c, AmapState s) {
+        int v = s.speedKmh();
+        num.setTextSize(c.speedSize);
+        num.setTextAlign(Paint.Align.CENTER);
+        num.setColor(C_WHITE);
+        num.setShadowLayer(6f, 0, 0, 0xCC000000);
+        String t = v < 0 ? "--" : String.valueOf(v);
+        canvas.drawText(t, c.speedX, c.speedY, num);
+        num.clearShadowLayer();
+
+        text.setTextSize(c.unitSize);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setColor(C_DIM);
+        canvas.drawText("km/h", c.speedX, c.unitY, text);
+    }
+
+    private void drawClock(HudConfig c) {
+        text.setTextSize(c.clockSize);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setColor(C_WHITE);
+        String t = FMT.format(new Date());
+        canvas.drawText(t, c.clockX, c.clockY, text);
+    }
+
+    // ---------------- 左上 ETA 卡 ----------------
+
+    private void drawEta(HudConfig c, AmapState s) {
+        rect.set(c.etaX, c.etaY, c.etaX + c.etaW, c.etaY + c.etaH);
+        fill.setColor(0xB407090C);
+        canvas.drawRoundRect(rect, 8, 8, fill);
+
+        int x = c.etaX + 10;
+        int y = c.etaY + 22;
+        text.setTextAlign(Paint.Align.LEFT);
+
+        // 第一行：到达时间
+        String eta = etaClock(s);
+        drawDot(x, y - 5, C_GREEN);
+        text.setTextSize(17);
+        text.setColor(C_WHITE);
+        num.setTextSize(17);
+        num.setTextAlign(Paint.Align.LEFT);
+        num.setColor(C_WHITE);
+        canvas.drawText(eta, x + 12, y, num);
+        text.setTextSize(11);
+        text.setColor(C_DIM);
+        canvas.drawText("到", x + 12 + 44, y, text);
+
+        // 第二行：剩余里程
+        y += 26;
+        drawDot(x, y - 5, C_WHITE);
+        num.setTextSize(17);
+        num.setColor(C_WHITE);
+        canvas.drawText(distText(s.remainDis), x + 12, y, num);
+
+        // 第三行：剩余时间
+        y += 26;
+        drawDot(x, y - 5, C_WHITE);
+        num.setTextSize(17);
+        num.setColor(C_WHITE);
+        canvas.drawText(minText(s.remainTime), x + 12, y, num);
+    }
+
+    private String etaClock(AmapState s) {
+        if (s.etaText != null) {
+            int i = s.etaText.indexOf(':');
+            if (i > 0) {
+                for (int k = i - 1; k >= 0 && k >= i - 2; k--) {
+                    char ch = s.etaText.charAt(k);
+                    if (ch >= '0' && ch <= '9') {
+                        String t = s.etaText.substring(k, Math.min(i + 3, s.etaText.length()));
+                        if (t.matches("\\d{1,2}:\\d{2}")) return t;
+                    }
+                }
+            }
+        }
+        if (s.remainTime > 0) {
+            long eta = System.currentTimeMillis() + s.remainTime * 1000L;
+            return FMT.format(new Date(eta));
+        }
+        return "--:--";
+    }
+
+    private void drawDot(int x, int y, int color) {
+        fill.setColor(color);
+        canvas.drawCircle(x, y, 3f, fill);
+    }
+
+    // ---------------- 限速牌 ----------------
+
+    private void drawLimit(HudConfig c, AmapState s) {
+        int v = s.limitedSpeed;
+        fill.setColor(0xE6FFFFFF);
+        canvas.drawCircle(c.limitX, c.limitY, c.limitR, fill);
+
+        stroke.setStrokeWidth(4f);
+        stroke.setColor(v > 0 ? C_RED : 0x55FFFFFF);
+        canvas.drawCircle(c.limitX, c.limitY, c.limitR - 2, stroke);
+
+        num.setTextAlign(Paint.Align.CENTER);
+        num.setTextSize(c.limitR * 1.05f);
+        num.setColor(v > 0 ? 0xFF111111 : 0x88111111);
+        String t = v > 0 ? String.valueOf(v) : "--";
+        canvas.drawText(t, c.limitX, c.limitY + c.limitR * 0.38f, num);
+    }
+
+    // ---------------- 时间/油量条 ----------------
+
+    private void drawFuel(HudConfig c, int pct) {
+        // 轨道
+        fill.setColor(0x66FFFFFF);
+        rect.set(c.fuelX1, c.fuelY - c.fuelH / 2f, c.fuelX2, c.fuelY + c.fuelH / 2f);
+        canvas.drawRoundRect(rect, c.fuelH, c.fuelH, fill);
+
+        if (pct >= 0) {
+            int p = Math.max(0, Math.min(100, pct));
+            float x2 = c.fuelX1 + (c.fuelX2 - c.fuelX1) * p / 100f;
+            fill.setColor(p < 15 ? C_RED : C_WHITE);
+            rect.set(c.fuelX1, c.fuelY - c.fuelH / 2f, x2, c.fuelY + c.fuelH / 2f);
+            canvas.drawRoundRect(rect, c.fuelH, c.fuelH, fill);
+        }
+        text.setTextSize(9);
+        text.setTextAlign(Paint.Align.LEFT);
+        text.setColor(C_DIM);
+        canvas.drawText(pct >= 0 ? ("油 " + pct + "%") : "油 --", c.fuelX1, c.fuelY - 8, text);
+    }
+
+    // ---------------- 右下：转向 + 剩余公里 + 进度条 ----------------
+
+    private void drawTurnBlock(HudConfig c, AmapState s) {
+        drawTurnArrow(c.turnX, c.turnY, c.turnSize, s.icon);
+
+        num.setTextSize(c.turnDistSize);
+        num.setTextAlign(Paint.Align.LEFT);
+        num.setColor(C_WHITE);
+        canvas.drawText(distText(s.segRemainDis), c.turnDistX, c.turnDistY + c.turnDistSize * 0.35f, num);
+    }
+
+    private void drawDistBar(HudConfig c, AmapState s) {
+        fill.setColor(0x55FFFFFF);
+        rect.set(c.distX1, c.distY - c.distH / 2f, c.distX2, c.distY + c.distH / 2f);
+        canvas.drawRoundRect(rect, c.distH, c.distH, fill);
+
+        float ratio = 0.5f;
+        if (s.segRemainDis > 0) {
+            ratio = Math.max(0f, Math.min(1f, s.segRemainDis / 1000f));
+        }
+        float x = c.distX1 + (c.distX2 - c.distX1) * (1f - ratio);
+        fill.setColor(C_GREEN);
+        rect.set(x, c.distY - c.distH / 2f, c.distX2, c.distY + c.distH / 2f);
+        canvas.drawRoundRect(rect, c.distH, c.distH, fill);
+
+        fill.setColor(C_WHITE);
+        canvas.drawCircle(x, c.distY, c.distH + 1.5f, fill);
+    }
+
+    /** 高德 ICON：1直 2左 3右 4左前 5右前 6掉头 65到达 */
+    private void drawTurnArrow(float cx, float cy, float size, int icon) {
+        float r = size * 0.5f;
+        stroke.setStrokeWidth(Math.max(3f, size * 0.16f));
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setColor(C_WHITE);
+        path.reset();
+        float head = Math.max(5f, size * 0.28f);
+
+        switch (icon) {
+            case 2: // 左转
+                path.moveTo(cx + r, cy + r);
+                path.lineTo(cx + r, cy);
+                path.lineTo(cx - r + 2, cy);
+                canvas.drawPath(path, stroke);
+                path.reset();
+                path.moveTo(cx - r, cy);
+                path.lineTo(cx - r + head, cy - head);
+                path.lineTo(cx - r + head, cy + head);
+                path.close();
+                fill.setColor(C_WHITE);
+                canvas.drawPath(path, fill);
+                break;
+            case 3: // 右转
+                path.moveTo(cx - r, cy + r);
+                path.lineTo(cx - r, cy);
+                path.lineTo(cx + r - 2, cy);
+                canvas.drawPath(path, stroke);
+                path.reset();
+                path.moveTo(cx + r, cy);
+                path.lineTo(cx + r - head, cy - head);
+                path.lineTo(cx + r - head, cy + head);
+                path.close();
+                fill.setColor(C_WHITE);
+                canvas.drawPath(path, fill);
+                break;
+            case 6: // 掉头
+                path.moveTo(cx + r * 0.6f, cy + r);
+                path.lineTo(cx + r * 0.6f, cy - r * 0.2f);
+                path.moveTo(cx + r * 0.6f, cy - r * 0.2f);
+                path.lineTo(cx - r * 0.6f, cy - r * 0.2f);
+                path.lineTo(cx - r * 0.6f, cy + r);
+                canvas.drawPath(path, stroke);
+                break;
+            case 65: // 到达
+                stroke.setStrokeWidth(Math.max(3f, size * 0.14f));
+                canvas.drawCircle(cx, cy, r * 0.9f, stroke);
+                fill.setColor(C_WHITE);
+                canvas.drawCircle(cx, cy, r * 0.35f, fill);
+                break;
+            case 4: // 左前
+            case 5: // 右前
+            default: {
+                int sgn = icon == 5 ? 1 : (icon == 4 ? -1 : 0);
+                path.moveTo(cx, cy + r);
+                if (sgn == 0) {
+                    path.lineTo(cx, cy - r);
+                } else {
+                    path.lineTo(cx + sgn * r * 0.55f, cy - r * 0.55f);
+                }
+                canvas.drawPath(path, stroke);
+                float tipX = sgn == 0 ? cx : cx + sgn * r * 0.55f;
+                float tipY = sgn == 0 ? cy - r : cy - r * 0.55f;
+                path.reset();
+                path.moveTo(tipX, tipY - head * 0.2f);
+                path.lineTo(tipX - head, tipY + head);
+                path.lineTo(tipX + head, tipY + head);
+                path.close();
+                fill.setColor(C_WHITE);
+                canvas.drawPath(path, fill);
+                break;
+            }
+        }
+    }
+
+    // ---------------- 红绿灯 ----------------
+
+    private void drawLights(HudConfig c, AmapState s) {
+        if (s.lightExpired()) return;
+        int live = s.lightLive();
+        if (!s.lightValid || live < 0) return;
+
+        int color;
+        switch (s.lightColor) {
+            case 1: color = C_RED; break;
+            case 4: color = C_GREEN; break;
+            case 2:
+            case 3: color = C_YELLOW; break;
+            default: color = C_DIM; break;
+        }
+        float cx = c.lightX;
+        float cy = c.lightY;
+        float r = c.lightSize / 2f;
+
+        fill.setColor(0xAA07090C);
+        canvas.drawCircle(cx, cy, r + 3, fill);
+        stroke.setStrokeWidth(2f);
+        stroke.setColor(color);
+        canvas.drawCircle(cx, cy, r, stroke);
+
+        drawTurnArrow(cx, cy, c.lightSize * 0.62f, lightDirIcon(s.lightDir));
+
+        num.setTextSize(c.lightSize * 0.9f);
+        num.setTextAlign(Paint.Align.LEFT);
+        num.setColor(C_WHITE);
+        canvas.drawText(String.valueOf(live), cx + r + 4, cy + c.lightSize * 0.3f, num);
+    }
+
+    /** 灯的方向字节 -> 转向图：1左 2直 3掉头 4右 */
+    private int lightDirIcon(int dir) {
+        switch (dir) {
+            case 1: return 2;
+            case 2: return 1;
+            case 3: return 6;
+            case 4: return 3;
+            default: return 1;
+        }
+    }
+
+    // ---------------- 车道（可选） ----------------
+
+    private void drawLanes(HudConfig c, AmapState s) {
+        if (!s.laneValid || s.laneIcons.length == 0) return;
+        int n = s.laneIcons.length;
+        float gap = 6f;
+        float h = c.laneSize * 2f;
+        float w = h * 48f / 64f;
+        float totalW = n * w + (n - 1) * gap;
+        float x0 = c.laneX - totalW / 2f;
+        float y0 = c.laneY - h / 2f;
+
+        fill.setColor(0xB007090C);
+        rect.set(x0 - 4, y0 - 4, x0 + totalW + 4, y0 + h + 4);
+        canvas.drawRoundRect(rect, 6, 6, fill);
+
+        for (int i = 0; i < n; i++) {
+            float x = x0 + i * (w + gap);
+            fill.setColor(s.laneAdvised[i] ? 0xCC2A70E8 : 0xFF15181D);
+            rect.set(x, y0, x + w, y0 + h);
+            canvas.drawRoundRect(rect, 4, 4, fill);
+            stroke.setStrokeWidth(1.5f);
+            stroke.setColor(0x88FFFFFF);
+            rect.set(x + 2, y0 + 2, x + w - 2, y0 + h - 2);
+            canvas.drawRoundRect(rect, 3, 3, stroke);
+        }
+    }
+
+    // ---------------- 格式化 ----------------
+
+    public static String distText(int m) {
+        if (m < 0) return "--";
+        if (m < 1000) return m + " m";
+        return String.format(Locale.US, "%.1f km", m / 1000.0);
+    }
+
+    public static String minText(int sec) {
+        if (sec < 0) return "--";
+        int min = Math.round(sec / 60f);
+        if (min < 60) return min + " min";
+        return (min / 60) + " h " + (min % 60) + " min";
+    }
+}
