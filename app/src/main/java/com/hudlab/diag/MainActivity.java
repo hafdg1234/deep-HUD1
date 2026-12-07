@@ -147,8 +147,8 @@ public class MainActivity extends Activity {
                 button("属性表", new View.OnClickListener() {
                     public void onClick(View v) { carProbe.dumpIdTable(); }
                 }),
-                button("直读车速油量", new View.OnClickListener() {
-                    public void onClick(View v) { carProbe.directRead(); }
+                button("直读+扫描", new View.OnClickListener() {
+                    public void onClick(View v) { carProbe.directRead(); carProbe.scanAll(); }
                 })
         }));
 

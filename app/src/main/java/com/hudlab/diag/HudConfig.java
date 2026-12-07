@@ -14,14 +14,14 @@ import java.io.FileOutputStream;
 public class HudConfig {
 
     /** 布局版本：默认值改了就要 +1，旧文件会自动被覆盖 */
-    public static final int CFG_VERSION = 6;
+    public static final int CFG_VERSION = 8;
 
     // 左区：x < safeRightX（避开态势感知 300..400）
     public int safeRightX = 300;
 
-    public int bandY = 64;
+    public int bandY = 0;
     public int bandX2 = 300;
-    public int bandAlpha = 238;
+    public int bandAlpha = 255;
 
     // 右区底带：态势感知下方 300..480 × 201..240
     public boolean showRightStrip = true;
@@ -55,7 +55,9 @@ public class HudConfig {
 
     public int lightX = 414, lightY = 120, lightSize = 24, lightGap = 8;
     public int lightRowGap = 34;
-    public int cdX = 452, cdY = 120, cdSize = 19, cdGap = 18;
+    public int cdX = 452, cdY = 120, cdSize = 20, cdGap = 18;
+    /** 读秒相对灯中心的横向偏移 */
+    public int cdDx = 20;
 
     public boolean showSpeed = true;
     public boolean showClock = true;
@@ -111,6 +113,7 @@ public class HudConfig {
             c.cdSize = o.optInt("cdSize", c.cdSize);
             c.cdGap = o.optInt("cdGap", c.cdGap);
             c.lightRowGap = o.optInt("lightRowGap", c.lightRowGap);
+            c.cdDx = o.optInt("cdDx", c.cdDx);
             c.speedX = o.optInt("speedX", c.speedX);
             c.speedY = o.optInt("speedY", c.speedY);
             c.speedSize = o.optInt("speedSize", c.speedSize);
@@ -180,6 +183,7 @@ public class HudConfig {
             o.put("cdSize", cdSize);
             o.put("cdGap", cdGap);
             o.put("lightRowGap", lightRowGap);
+            o.put("cdDx", cdDx);
             o.put("speedX", speedX);
             o.put("speedY", speedY);
             o.put("speedSize", speedSize);

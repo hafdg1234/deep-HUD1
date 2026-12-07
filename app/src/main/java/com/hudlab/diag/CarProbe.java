@@ -242,6 +242,27 @@ public class CarProbe {
         }
     }
 
+    /** 扫描全部属性，看哪些真的能读（区分“没这个属性”与“没权限”） */
+    public void scanAll() {
+        if (pm == null && !connect()) return;
+        List<Integer> ids = new ArrayList<Integer>(names.keySet());
+        Collections.sort(ids);
+        XLog.line("==== 扫描 " + ids.size() + " 个属性的可读性 ====");
+        int ok = 0;
+        for (int id : ids) {
+            String r = null;
+            try {
+                r = read(id);
+            } catch (Throwable t) {
+                r = "ERR " + t.getClass().getSimpleName();
+            }
+            if (r == null) continue;
+            ok++;
+            XLog.line("  0x" + String.format("%04X", id) + " " + names.get(id) + " -> " + r);
+        }
+        XLog.line("==== 可读 " + ok + "/" + ids.size() + "（0 就说明整组权限被封）====");
+    }
+
     public void start() {
         if (running) return;
         if (pm == null && !connect()) {

@@ -31,6 +31,7 @@ public class HudRenderer {
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint num = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint numWide = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF rect = new RectF();
     private final SimpleDateFormat FMT = new SimpleDateFormat("HH:mm", Locale.US);
@@ -39,6 +40,8 @@ public class HudRenderer {
         stroke.setStyle(Paint.Style.STROKE);
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         num.setTypeface(Typeface.create("monospace", Typeface.BOLD));
+        numWide.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        numWide.setTextAlign(Paint.Align.CENTER);
     }
 
     /** 渲染一帧，返回复用的 Bitmap */
@@ -107,13 +110,16 @@ public class HudRenderer {
 
     private void drawSpeed(HudConfig c, AmapState s) {
         int v = s.speedKmh();
-        num.setTextSize(c.speedSize);
-        num.setTextAlign(Paint.Align.CENTER);
-        num.setColor(C_WHITE);
-        num.setShadowLayer(6f, 0, 0, 0xCC000000);
         String t = v < 0 ? "--" : String.valueOf(v);
-        canvas.drawText(t, c.speedX, c.speedY, num);
-        num.clearShadowLayer();
+        numWide.setTextSize(c.speedSize);
+        numWide.setColor(C_WHITE);
+        numWide.setShadowLayer(7f, 0, 0, 0xCC000000);
+        canvas.save();
+        canvas.translate(c.speedX, c.speedY);
+        canvas.scale(1.18f, 1.0f);   // 横向拉宽，看着不那么“细长”
+        canvas.drawText(t, 0, 0, numWide);
+        canvas.restore();
+        numWide.clearShadowLayer();
 
         text.setTextSize(c.unitSize);
         text.setTextAlign(Paint.Align.CENTER);
@@ -366,19 +372,102 @@ public class HudRenderer {
                 color = colorOf(l.color);
                 live = s.lightLive(k);
             }
-            drawTurnArrow(c.lightX, y, c.lightSize, lightDirIcon(k), color);
+            drawLightArrow(c.lightX, y, c.lightSize, k, color);
             if (live < 0) continue;
 
-            num.setTextAlign(Paint.Align.CENTER);
+            num.setTextAlign(Paint.Align.LEFT);
             num.setColor(color);
             num.setTextSize(c.cdSize);
-            String t = String.valueOf(live);
-            float yy = y + c.cdSize * 0.34f - (t.length() - 1) * c.cdGap * 0.5f;
-            for (int j = 0; j < t.length(); j++) {
-                canvas.drawText(String.valueOf(t.charAt(j)), c.cdX, yy, num);
-                yy += c.cdGap;
+            canvas.drawText(String.valueOf(live),
+                    c.lightX + c.cdDx, y + c.cdSize * 0.36f, num);
+        }
+    }
+
+    /** 简洁实心箭头，无外圈无底色（参考原车红绿灯） */
+    private void drawLightArrow(float cx, float cy, float size, int dir, int color) {
+        float r = size * 0.5f;
+        float shaft = Math.max(3.5f, size * 0.30f);
+        float head = size * 0.52f;
+        fill.setColor(color);
+        stroke.setColor(color);
+        stroke.setStrokeWidth(shaft);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeJoin(Paint.Join.ROUND);
+
+        switch (dir) {
+            case 1: { // 左转
+                path.reset();
+                path.moveTo(cx + r * 0.5f, cy + r);
+                path.lineTo(cx + r * 0.5f, cy - r * 0.45f);
+                path.lineTo(cx - r * 0.1f, cy - r * 0.45f);
+                canvas.drawPath(path, stroke);
+                triLeft(cx - r * 0.95f, cy - r * 0.45f, head);
+                break;
+            }
+            case 4: { // 右转
+                path.reset();
+                path.moveTo(cx - r * 0.5f, cy + r);
+                path.lineTo(cx - r * 0.5f, cy - r * 0.45f);
+                path.lineTo(cx + r * 0.1f, cy - r * 0.45f);
+                canvas.drawPath(path, stroke);
+                triRight(cx + r * 0.95f, cy - r * 0.45f, head);
+                break;
+            }
+            case 3: { // 掉头
+                path.reset();
+                path.moveTo(cx + r * 0.55f, cy + r);
+                path.lineTo(cx + r * 0.55f, cy - r * 0.15f);
+                path.lineTo(cx - r * 0.45f, cy - r * 0.15f);
+                path.lineTo(cx - r * 0.45f, cy + r);
+                canvas.drawPath(path, stroke);
+                triDown(cx - r * 0.45f, cy + r * 0.95f, head);
+                break;
+            }
+            default: { // 直行
+                path.reset();
+                path.moveTo(cx, cy + r);
+                path.lineTo(cx, cy - r * 0.35f);
+                canvas.drawPath(path, stroke);
+                triUp(cx, cy - r, head);
+                break;
             }
         }
+    }
+
+    private void triUp(float x, float y, float h) {
+        path.reset();
+        path.moveTo(x, y);
+        path.lineTo(x - h * 0.55f, y + h);
+        path.lineTo(x + h * 0.55f, y + h);
+        path.close();
+        canvas.drawPath(path, fill);
+    }
+
+    private void triDown(float x, float y, float h) {
+        path.reset();
+        path.moveTo(x, y);
+        path.lineTo(x - h * 0.55f, y - h);
+        path.lineTo(x + h * 0.55f, y - h);
+        path.close();
+        canvas.drawPath(path, fill);
+    }
+
+    private void triLeft(float x, float y, float h) {
+        path.reset();
+        path.moveTo(x, y);
+        path.lineTo(x + h, y - h * 0.55f);
+        path.lineTo(x + h, y + h * 0.55f);
+        path.close();
+        canvas.drawPath(path, fill);
+    }
+
+    private void triRight(float x, float y, float h) {
+        path.reset();
+        path.moveTo(x, y);
+        path.lineTo(x - h, y - h * 0.55f);
+        path.lineTo(x - h, y + h * 0.55f);
+        path.close();
+        canvas.drawPath(path, fill);
     }
 
     private int colorOf(int lightColor) {
