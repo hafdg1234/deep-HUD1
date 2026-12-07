@@ -234,10 +234,8 @@ public class AmapState {
             if (js == null) return;
             JSONObject j = new JSONObject(js);
             if (j.has("bearing")) bearing = j.optDouble("bearing", bearing);
-            if (j.has("speed")) {
-                double s = j.optDouble("speed", -1);
-                if (s >= 0 && lastSource != 1) { /* 高德给的 m/s */ }
-            }
+            // speed 是高德取的 GPS 速度，已有 LocationManager 的 1Hz 值，不用它；
+            // 经纬度高德不广播（CAR_LATITUDE=0），地图定位仍用 Android GPS。
         } catch (Throwable ignored) {}
     }
 

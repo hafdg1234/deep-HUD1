@@ -156,8 +156,8 @@ public class MainActivity extends Activity {
                         new TelnetProbe().run(currentHost(), 23);
                     }
                 }),
-                button("请求车道", new View.OnClickListener() {
-                    public void onClick(View v) { sniffer.request(10062); }
+                button("屏蔽高德HUD", new View.OnClickListener() {
+                    public void onClick(View v) { blockAmapHud(); }
                 }),
                 button("清空日志", new View.OnClickListener() {
                     public void onClick(View v) { logView.setText(""); }
@@ -324,6 +324,87 @@ public class MainActivity extends Activity {
                 + state.lightColor + state.lightDir + live + "|" + fuelPct + "|"
                 + (state.laneValid ? state.laneIcons.length : -1) + "|"
                 + (System.currentTimeMillis() / 60000) + "|" + (state.etaText == null ? "" : state.etaText);
+    }
+
+    // ---------------- 屏蔽高德向 9508 投图 ----------------
+
+    /**
+     * 高德部署了心跳后会持续推自己的车道/灯图像，覆盖我们推的整图。
+     * 用 iptables 把“高德那个 uid 发往 192.168.10.1:9508 的 UDP”重定向到死端口 9699，
+     * 我们自己的包（不同 uid）不受影响。需要 root；没有 su 时把命令打印出来用 adb 执行。
+     */
+    private void blockAmapHud() {
+        new Thread(new Runnable() {
+            public void run() {
+                String pkgs = execCapture("pm list packages -U | grep -i autonavi");
+                XLog.line("高德包: " + (pkgs == null ? "未找到" : pkgs.trim()));
+                String uid = null;
+                if (pkgs != null) {
+                    for (String line : pkgs.split("\n")) {
+                        int i = line.indexOf("uid:");
+                        if (i >= 0) {
+                            uid = line.substring(i + 4).trim();
+                            break;
+                        }
+                    }
+                }
+                if (uid == null) {
+                    XLog.line("推不出高德 uid，先确认包名是否为 com.autonavi.amapauto");
+                    return;
+                }
+                String rule = "iptables -t nat -I OUTPUT 1 -p udp -d 192.168.10.1 --dport 9508 "
+                        + "-m owner --uid-owner " + uid + " -j REDIRECT --to-ports 9699";
+                String out = execSu(rule);
+                if (out == null) {
+                    XLog.line("✗ App 内无 su，请在电脑上执行下面这条（只需执行一次，重启后需重做）：");
+                    XLog.line("adb shell \"" + rule + "\"");
+                } else {
+                    XLog.line("✓ 已屏蔽高德 HUDI（uid=" + uid + "）");
+                    String chk = execSu("iptables -t nat -S OUTPUT | grep 9699");
+                    XLog.line("校验: " + (chk == null ? "?" : chk.trim()));
+                }
+            }
+        }, "block-amap").start();
+    }
+
+    /** 普通 shell，返回 stdout+stderr */
+    private String execCapture(String cmd) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("sh", "-c", cmd);
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            int n = 0;
+            while ((line = r.readLine()) != null && n++ < 40) sb.append(line).append("\n");
+            p.waitFor();
+            return sb.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** su -c；无 su 时返回 null */
+    private String execSu(String cmd) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("sh", "-c", "su -c '" + cmd.replace("'", "'\\''") + "'");
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            int n = 0;
+            while ((line = r.readLine()) != null && n++ < 40) sb.append(line).append("\n");
+            p.waitFor();
+            String s = sb.toString();
+            if (s.contains("su: not found") || s.contains("not found")) return null;
+            return s;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     // ---------------- 静态图 ----------------

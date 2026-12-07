@@ -50,7 +50,6 @@ public class HudRenderer {
         canvas.clipRect(0, 0, c.safeRightX, H);
         drawBand(0, c.bandY, c.bandX2, c.bandAlpha);
         if (c.showEta) drawEta(c, s);
-        if (c.showLights) drawLights(c, s);
         if (c.showClock) drawClock(c);
         if (c.showFuel) drawFuel(c, fuelPct);
         if (c.showSpeed) drawSpeed(c, s);
@@ -58,26 +57,36 @@ public class HudRenderer {
             if (c.showTurn) drawTurnBlock(c, s);
             if (c.showLimit) drawLimit(c, s);
             if (c.showDistBar) drawDistBar(c, s);
+            if (c.showLights) drawLights(c, s);
         }
         canvas.restore();
 
-        // ---- 右区底带：态势感知下方（300..480 × 201..240）----
+        // ---- 右竖条：ACC 限速下方 400..480 × 100..240（限速牌 + 红绿灯）----
+        canvas.save();
+        canvas.clipRect(c.bandVertX1, c.bandVertY, W, H);
+        drawBand(c.bandVertX1, c.bandVertY, W, c.bandAlpha);
+        if (c.showLimit) drawLimit(c, s);
+        if (c.showLights) drawLights(c, s);
+        canvas.restore();
+
+        // ---- 右下带：态势感知下方 300..480 × 201..240 ----
         if (c.showRightStrip) {
             canvas.save();
             canvas.clipRect(c.bandRightX1, c.bandRightY, c.bandRightX2, H);
             drawBand(c.bandRightX1, c.bandRightY, c.bandRightX2, c.bandAlpha);
             if (c.showTurn) drawTurnBlock(c, s);
-            if (c.showLimit) drawLimit(c, s);
             if (c.showDistBar) drawDistBar(c, s);
             canvas.restore();
         }
 
-        if (c.showLanes) {
+        // ---- 车道箭头：态势感知上方 300..400 × 0..40 ----
+        if (c.showLanes && c.showLaneTop) {
             canvas.save();
-            canvas.clipRect(0, 0, c.safeRightX, H);
+            canvas.clipRect(c.bandRightX1, 0, c.bandVertX1, 40);
             drawLanes(c, s);
             canvas.restore();
         }
+
         return bmp;
     }
 
@@ -255,10 +264,14 @@ public class HudRenderer {
 
     /** 高德 ICON：1直 2左 3右 4左前 5右前 6掉头 65到达 */
     private void drawTurnArrow(float cx, float cy, float size, int icon) {
+        drawTurnArrow(cx, cy, size, icon, C_WHITE);
+    }
+
+    private void drawTurnArrow(float cx, float cy, float size, int icon, int color) {
         float r = size * 0.5f;
         stroke.setStrokeWidth(Math.max(3f, size * 0.16f));
         stroke.setStrokeCap(Paint.Cap.ROUND);
-        stroke.setColor(C_WHITE);
+        stroke.setColor(color);
         path.reset();
         float head = Math.max(5f, size * 0.28f);
 
@@ -273,7 +286,7 @@ public class HudRenderer {
                 path.lineTo(cx - r + head, cy - head);
                 path.lineTo(cx - r + head, cy + head);
                 path.close();
-                fill.setColor(C_WHITE);
+                fill.setColor(color);
                 canvas.drawPath(path, fill);
                 break;
             case 3: // 右转
@@ -286,7 +299,7 @@ public class HudRenderer {
                 path.lineTo(cx + r - head, cy - head);
                 path.lineTo(cx + r - head, cy + head);
                 path.close();
-                fill.setColor(C_WHITE);
+                fill.setColor(color);
                 canvas.drawPath(path, fill);
                 break;
             case 6: // 掉头
@@ -300,7 +313,7 @@ public class HudRenderer {
             case 65: // 到达
                 stroke.setStrokeWidth(Math.max(3f, size * 0.14f));
                 canvas.drawCircle(cx, cy, r * 0.9f, stroke);
-                fill.setColor(C_WHITE);
+                fill.setColor(color);
                 canvas.drawCircle(cx, cy, r * 0.35f, fill);
                 break;
             case 4: // 左前
@@ -321,7 +334,7 @@ public class HudRenderer {
                 path.lineTo(tipX - head, tipY + head);
                 path.lineTo(tipX + head, tipY + head);
                 path.close();
-                fill.setColor(C_WHITE);
+                fill.setColor(color);
                 canvas.drawPath(path, fill);
                 break;
             }
@@ -330,6 +343,7 @@ public class HudRenderer {
 
     // ---------------- 红绿灯 ----------------
 
+    /** 红绿灯：彩色箭头 + 右侧竖排倒计时（十位在上、个位在下） */
     private void drawLights(HudConfig c, AmapState s) {
         if (s.lightExpired()) return;
         int live = s.lightLive();
@@ -343,22 +357,18 @@ public class HudRenderer {
             case 3: color = C_YELLOW; break;
             default: color = C_DIM; break;
         }
-        float cx = c.lightX;
-        float cy = c.lightY;
-        float r = c.lightSize / 2f;
 
-        fill.setColor(0xAA07090C);
-        canvas.drawCircle(cx, cy, r + 3, fill);
-        stroke.setStrokeWidth(2f);
-        stroke.setColor(color);
-        canvas.drawCircle(cx, cy, r, stroke);
+        drawTurnArrow(c.lightX, c.lightY, c.lightSize, lightDirIcon(s.lightDir), color);
 
-        drawTurnArrow(cx, cy, c.lightSize * 0.62f, lightDirIcon(s.lightDir));
-
-        num.setTextSize(c.lightSize * 0.9f);
-        num.setTextAlign(Paint.Align.LEFT);
-        num.setColor(C_WHITE);
-        canvas.drawText(String.valueOf(live), cx + r + 4, cy + c.lightSize * 0.3f, num);
+        num.setTextAlign(Paint.Align.CENTER);
+        num.setColor(color);
+        num.setTextSize(c.cdSize);
+        String t = String.valueOf(live);
+        float y = c.cdY + c.cdSize * 0.85f;
+        for (int i = 0; i < t.length(); i++) {
+            canvas.drawText(String.valueOf(t.charAt(i)), c.cdX, y, num);
+            y += c.cdGap;
+        }
     }
 
     /** 灯的方向字节 -> 转向图：1左 2直 3掉头 4右 */
@@ -372,31 +382,42 @@ public class HudRenderer {
         }
     }
 
-    // ---------------- 车道（可选） ----------------
+    // ---------------- 车道箭头（态势感知上方，白箭头） ----------------
 
     private void drawLanes(HudConfig c, AmapState s) {
         if (!s.laneValid || s.laneIcons.length == 0) return;
         int n = s.laneIcons.length;
-        float gap = 6f;
-        float h = c.laneSize * 2f;
-        float w = h * 48f / 64f;
+        float gap = 4f;
+        float w = c.laneSize * 0.55f;
+        float h = c.laneSize;
         float totalW = n * w + (n - 1) * gap;
         float x0 = c.laneX - totalW / 2f;
-        float y0 = c.laneY - h / 2f;
+        float top = c.laneY;
 
-        fill.setColor(0xB007090C);
-        rect.set(x0 - 4, y0 - 4, x0 + totalW + 4, y0 + h + 4);
-        canvas.drawRoundRect(rect, 6, 6, fill);
+        fill.setColor(0x6A07090C);
+        rect.set(x0 - 4, top - 2, x0 + totalW + 4, top + h + 4);
+        canvas.drawRoundRect(rect, 5, 5, fill);
 
         for (int i = 0; i < n; i++) {
-            float x = x0 + i * (w + gap);
-            fill.setColor(s.laneAdvised[i] ? 0xCC2A70E8 : 0xFF15181D);
-            rect.set(x, y0, x + w, y0 + h);
-            canvas.drawRoundRect(rect, 4, 4, fill);
-            stroke.setStrokeWidth(1.5f);
-            stroke.setColor(0x88FFFFFF);
-            rect.set(x + 2, y0 + 2, x + w - 2, y0 + h - 2);
-            canvas.drawRoundRect(rect, 3, 3, stroke);
+            float cx = x0 + i * (w + gap) + w / 2f;
+            boolean advised = s.laneAdvised[i];
+            int col = advised ? 0xFFFFFFFF : 0x59FFFFFF;
+            stroke.setStrokeWidth(advised ? 3.2f : 2.2f);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setColor(col);
+            float base = top + h;
+            float mid = top + h * 0.42f;
+            path.reset();
+            path.moveTo(cx, base);
+            path.lineTo(cx, mid);
+            canvas.drawPath(path, stroke);
+            fill.setColor(col);
+            path.reset();
+            path.moveTo(cx, top + 2);
+            path.lineTo(cx - w * 0.62f, mid);
+            path.lineTo(cx + w * 0.62f, mid);
+            path.close();
+            canvas.drawPath(path, fill);
         }
     }
 

@@ -52,6 +52,21 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS   # 可选�
 | **属性表** | 打印本车 `VehiclePropertyIds` 的 id/名称对照表 |
 | **直读车速油量** | 按属性名直接读（绕过 `getPropertyList()` 的权限过滤） |
 | **telnet 探针** | 连 `192.168.10.1:23`，试 root/root、root/717，跑 `id` / `uname -a` / `ls /persistence/hud_overlay` / `pidin` / `which pps` |
+| **屏蔽高德HUD** | 把高德 uid 发往 9508 的 UDP 重定向到死端口 9699；App 无 su 时会打印命令，用 PC 跑 `tools/block_amap_hud.ps1` |
+
+---
+
+## 和魔改高德抢 HUD 通道
+
+魔改高德部署心跳后会**持续推送它自己的车道/灯整图**，覆盖我们推的画面，界面里关不掉。
+解决：按 uid 把它的 UDP 重定向到死端口。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\block_amap_hud.ps1
+powershell -ExecutionPolicy Bypass -File .\tools\unblock_amap_hud.ps1   # 恢复
+```
+
+规则不落盘，**重启后要重跑一次**。只影响它投 HUD，广播（`10001`/`60073`/`13012`）照常发。
 
 ---
 
