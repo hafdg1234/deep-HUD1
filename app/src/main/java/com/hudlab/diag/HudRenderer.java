@@ -45,33 +45,53 @@ public class HudRenderer {
     public Bitmap render(AmapState s, HudConfig c, int fuelPct) {
         canvas.drawColor(Color.TRANSPARENT);
 
-        // 右侧安全区：态势感知 300..400、ACC 限速 400..480 一律不画
+        // ---- 左区：x < safeRightX（避开态势感知 300..400）----
         canvas.save();
         canvas.clipRect(0, 0, c.safeRightX, H);
-
-        // 底板：盖住原厂车速 + 原厂转弯箭头
-        fill.setStyle(Paint.Style.FILL);
-        fill.setColor((c.bandAlpha << 24) | (C_BG & 0xFFFFFF));
-        path.reset();
-        path.moveTo(0, c.bandY);
-        path.lineTo(c.bandX2, c.bandY);
-        path.lineTo(c.bandX2, H);
-        path.lineTo(0, H);
-        path.close();
-        canvas.drawPath(path, fill);
-
+        drawBand(0, c.bandY, c.bandX2, c.bandAlpha);
         if (c.showEta) drawEta(c, s);
         if (c.showLights) drawLights(c, s);
         if (c.showClock) drawClock(c);
         if (c.showFuel) drawFuel(c, fuelPct);
         if (c.showSpeed) drawSpeed(c, s);
-        if (c.showLimit) drawLimit(c, s);
-        if (c.showTurn) drawTurnBlock(c, s);
-        if (c.showDistBar) drawDistBar(c, s);
-        if (c.showLanes) drawLanes(c, s);
-
+        if (!c.showRightStrip) {
+            if (c.showTurn) drawTurnBlock(c, s);
+            if (c.showLimit) drawLimit(c, s);
+            if (c.showDistBar) drawDistBar(c, s);
+        }
         canvas.restore();
+
+        // ---- 右区底带：态势感知下方（300..480 × 201..240）----
+        if (c.showRightStrip) {
+            canvas.save();
+            canvas.clipRect(c.bandRightX1, c.bandRightY, c.bandRightX2, H);
+            drawBand(c.bandRightX1, c.bandRightY, c.bandRightX2, c.bandAlpha);
+            if (c.showTurn) drawTurnBlock(c, s);
+            if (c.showLimit) drawLimit(c, s);
+            if (c.showDistBar) drawDistBar(c, s);
+            canvas.restore();
+        }
+
+        if (c.showLanes) {
+            canvas.save();
+            canvas.clipRect(0, 0, c.safeRightX, H);
+            drawLanes(c, s);
+            canvas.restore();
+        }
         return bmp;
+    }
+
+    /** 底板：从 y 到屏底的一块不透明区域 */
+    private void drawBand(int x1, int y, int x2, int alpha) {
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor((alpha << 24) | (C_BG & 0xFFFFFF));
+        path.reset();
+        path.moveTo(x1, y);
+        path.lineTo(x2, y);
+        path.lineTo(x2, H);
+        path.lineTo(x1, H);
+        path.close();
+        canvas.drawPath(path, fill);
     }
 
     // ---------------- 车速 ----------------

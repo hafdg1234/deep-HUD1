@@ -44,43 +44,48 @@ public class AmapState {
     // 定位
     public volatile double bearing = -1;
     public volatile double gpsSpeed = -1;
+    private volatile long gpsTs = 0;
 
-    /** 车速：GPS 优先，高德兜底，带平滑 */
+    /** 车速：GPS 优先（3s 内有效），高德兜底；减速立即跟随，加速缓动；静止归零 */
     private double smoothSpeed = 0;
-    private int lastSource = 0;
 
     public int speedKmh() {
         double target;
-        if (gpsSpeed >= 0 && lastSource == 1) target = gpsSpeed;
+        long now = System.currentTimeMillis();
+        boolean gpsOk = gpsSpeed >= 0 && now - gpsTs < 3000;
+        if (gpsOk) target = gpsSpeed;
         else if (curSpeed >= 0) target = curSpeed;
-        else if (gpsSpeed >= 0) target = gpsSpeed;
-        else return -1;
-        if (Math.abs(target - smoothSpeed) > 6) smoothSpeed = target;      // 跳变直接跟
-        else smoothSpeed = smoothSpeed * 0.72 + target * 0.28;             // 否则缓动
+        else target = smoothSpeed;
+
+        if (target < 1.5) target = 0;            // 停车时的 GPS 噪声
+        if (target <= smoothSpeed) smoothSpeed = target;   // 减速/停车：立即归位
+        else smoothSpeed += (target - smoothSpeed) * 0.45; // 加速：缓动
         return (int) Math.round(smoothSpeed);
     }
 
     public void onGps(double speedMs) {
         if (speedMs < 0) return;
         gpsSpeed = speedMs * 3.6;
-        lastSource = 1;
+        gpsTs = System.currentTimeMillis();
     }
 
     public void onAmapSpeed(int kmh) {
         curSpeed = kmh;
-        if (lastSource != 1) lastSource = 2;
     }
 
-    /** 灯的剩余秒（本地衰减后），<=0 表示不显示 */
+    /**
+     * 灯的剩余秒。实测 60073 是 1Hz、读秒每秒精确 -1，
+     * 所以不能做本地衰减（否则会出现“双倍/掉得快”）。只在包停了之后隐藏。
+     */
     public int lightLive() {
-        if (!lightValid || lightCd <= 0) return -1;
-        long age = (System.currentTimeMillis() - lightTs) / 1000;
-        int live = (int) (lightCd - age);
-        return live >= 1 ? live : -1;
+        if (!lightValid) return -1;
+        long age = System.currentTimeMillis() - lightTs;
+        if (age > 2500) return -1;
+        return lightCd >= 0 ? lightCd : -1;
     }
 
     public boolean lightExpired() {
-        return lightValid && System.currentTimeMillis() - lightTs > 8000;
+        return lightValid && System.currentTimeMillis() - lightTs > 2500;
     }
 
     // ---------------- 解析 ----------------
@@ -128,15 +133,19 @@ public class AmapState {
         int d = intOf(it, "dir", -1);
         int cd = intOf(it, "redLightCountDownSeconds", -1);
         if (st == -100) return;
-        if (st < 0) {           // 无灯
-            lightValid = false;
+        long now = System.currentTimeMillis();
+        if (st < 0) {
+            // 实测灯色切换中间会有 1~3 秒 st=-1 的过渡段：保持上一次颜色，避免灯卡闪烁
+            if (lightValid) {
+                if (cd >= 0) lightCd = cd;
+                lightTs = now;
+            }
             return;
         }
-        // 换方向/换颜色时保留最长读秒
         lightColor = st;
         lightDir = d;
         lightCd = cd;
-        lightTs = System.currentTimeMillis();
+        lightTs = now;
         lightValid = cd >= 0;
     }
 

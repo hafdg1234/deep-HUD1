@@ -14,31 +14,39 @@ import java.io.FileOutputStream;
 public class HudConfig {
 
     /** 布局版本：默认值改了就要 +1，旧文件会自动被覆盖 */
-    public static final int CFG_VERSION = 3;
+    public static final int CFG_VERSION = 4;
 
-    // 右侧安全区：x >= safeRightX 一律不画（态势感知 300..400、ACC 限速 400..480）
+    // 左区：x < safeRightX（避开态势感知 300..400）
     public int safeRightX = 300;
 
-    public int bandY = 76;
+    public int bandY = 64;
     public int bandX2 = 300;
     public int bandAlpha = 238;
 
-    public int speedX = 152, speedY = 196, speedSize = 62;
-    public int unitX = 152, unitY = 224, unitSize = 12;
-    public int clockX = 46, clockY = 180, clockSize = 22;
+    // 右区底带：态势感知下方 300..480 × 201..240
+    public boolean showRightStrip = true;
+    public int bandRightX1 = 300;
+    public int bandRightX2 = 480;
+    public int bandRightY = 201;
+
+    public int speedX = 150, speedY = 190, speedSize = 62;
+    public int unitX = 150, unitY = 222, unitSize = 12;
+    public int clockX = 46, clockY = 182, clockSize = 22;
 
     public int fuelX1 = 16, fuelX2 = 132, fuelY = 214, fuelH = 5;
 
-    public int limitX = 254, limitY = 192, limitR = 20;
+    // 限速牌放在右竖条（态势感知右侧 400..480 × 100..240）
+    public int limitX = 440, limitY = 130, limitR = 17;
 
     public int etaX = 6, etaY = 22, etaW = 146, etaH = 78;
 
-    public int turnX = 196, turnY = 120, turnSize = 24;
-    public int turnDistX = 224, turnDistY = 128, turnDistSize = 17;
+    // 转向与剩余里程放在态势感知下方的底带
+    public int turnX = 320, turnY = 218, turnSize = 20;
+    public int turnDistX = 344, turnDistY = 224, turnDistSize = 16;
 
-    public int distX1 = 168, distX2 = 294, distY = 214, distH = 5;
+    public int distX1 = 392, distX2 = 472, distY = 228, distH = 5;
 
-    public int lightX = 96, lightY = 112, lightSize = 18, lightGap = 8;
+    public int lightX = 240, lightY = 112, lightSize = 20, lightGap = 8;
 
     public boolean showSpeed = true;
     public boolean showClock = true;
@@ -82,6 +90,10 @@ public class HudConfig {
             c.bandX2 = o.optInt("bandX2", c.bandX2);
             c.bandAlpha = o.optInt("bandAlpha", c.bandAlpha);
             c.safeRightX = o.optInt("safeRightX", c.safeRightX);
+            c.showRightStrip = o.optBoolean("showRightStrip", c.showRightStrip);
+            c.bandRightX1 = o.optInt("bandRightX1", c.bandRightX1);
+            c.bandRightX2 = o.optInt("bandRightX2", c.bandRightX2);
+            c.bandRightY = o.optInt("bandRightY", c.bandRightY);
             c.speedX = o.optInt("speedX", c.speedX);
             c.speedY = o.optInt("speedY", c.speedY);
             c.speedSize = o.optInt("speedSize", c.speedSize);
@@ -139,6 +151,10 @@ public class HudConfig {
             o.put("bandX2", bandX2);
             o.put("bandAlpha", bandAlpha);
             o.put("safeRightX", safeRightX);
+            o.put("showRightStrip", showRightStrip);
+            o.put("bandRightX1", bandRightX1);
+            o.put("bandRightX2", bandRightX2);
+            o.put("bandRightY", bandRightY);
             o.put("speedX", speedX);
             o.put("speedY", speedY);
             o.put("speedSize", speedSize);
