@@ -46,20 +46,23 @@ public class EditorActivity extends Activity {
         cfg = HudConfig.load(this);
         MainActivity.sEditorOpen = true;
 
-        state = MainActivity.sState;
-        if (state == null) {
-            state = new AmapState();
-            state.curSpeed = 68;
-            state.limitedSpeed = 70;
-            state.remainDis = 11800;
-            state.remainTime = 900;
-            state.segRemainDis = 263;
-            state.icon = 3;
-            state.etaText = "预计18:52到达";
-            state.putLight(1, 1, 12);
-            state.putLight(2, 4, 25);
-            state.putLight(4, 3, 8);
-        }
+        // 布局编辑固定用“演示数据”，保证所有元素都能看见、能调位置
+        state = new AmapState();
+        state.curSpeed = 68;
+        state.limitedSpeed = 70;
+        state.remainDis = 11800;
+        state.remainTime = 900;
+        state.segRemainDis = 263;
+        state.segRemainTime = 40;
+        state.icon = 3;
+        state.etaText = "预计18:52到达";
+        state.naviActive = true;
+        state.putLight(1, 1, 12);
+        state.putLight(2, 4, 25);
+        state.putLight(4, 3, 8);
+        state.laneIcons = new int[]{16, 15, 32};
+        state.laneAdvised = new boolean[]{true, true, false};
+        state.laneValid = true;
         udp = MainActivity.sUdp;
 
         setContentView(buildUi());
@@ -371,7 +374,7 @@ public class EditorActivity extends Activity {
 
     private void renderNow() {
         try {
-            Bitmap b = renderer.render(state, cfg, -1);
+            Bitmap b = renderer.render(state, cfg, 62);
             preview.show(b, cfg);
             if (pushLive && udp != null) {
                 final int[] px = new int[HudRenderer.W * HudRenderer.H];

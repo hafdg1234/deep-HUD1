@@ -251,6 +251,8 @@ public class HudRenderer {
     }
 
     private void drawDistBar(HudConfig c, AmapState s) {
+        // 没有导航/没有下一个转向距离时直接不画（不再画半条）
+        if (s.segRemainDis <= 0) return;
         fill.setColor(0x55FFFFFF);
         rect.set(c.distX1, c.distY - c.distH / 2f, c.distX2, c.distY + c.distH / 2f);
         canvas.drawRoundRect(rect, c.distH, c.distH, fill);

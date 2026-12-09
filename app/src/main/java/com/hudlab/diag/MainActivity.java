@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
         setContentView(buildUi());
         ensureUdp();
 
-        XLog.line("构建: cfg8 / 2026-12-09");
+        XLog.line("构建: cfg8 / 2026-12-09b");
         XLog.line("日志: " + XLog.path());
         XLog.line("镜像: " + XLog.mirrorPath());
         XLog.line("目标: " + udp.host() + ":" + udp.port());
@@ -173,6 +173,11 @@ public class MainActivity extends Activity {
                 button("telnet 探针", new View.OnClickListener() {
                     public void onClick(View v) {
                         new TelnetProbe().run(currentHost(), 23);
+                    }
+                }),
+                button("PPS 探测", new View.OnClickListener() {
+                    public void onClick(View v) {
+                        new TelnetProbe(true).run(currentHost(), 23);
                     }
                 }),
                 button("屏蔽高德HUD", new View.OnClickListener() {

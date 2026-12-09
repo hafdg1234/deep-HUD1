@@ -6,8 +6,11 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 /**
- * 极简 QNX telnet 探针：连 192.168.10.1:23，正确走 login/password 流程，
- * 试 root/root 与 root/717，然后跑几条只读命令（重点：pps 是否存在）。
+ * 极简 QNX telnet 探针。
+ * 两种模式：
+ *   普通：看 uname / hud_overlay 二进制
+ *   PPS：探索 /pps 命名空间与 pps 工具用法（油耗/车速的唯一非提权来源）
+ * 注意：这台 QNX 没有 head/tail/id，命令里不能用。
  */
 public class TelnetProbe {
 
@@ -16,6 +19,15 @@ public class TelnetProbe {
     private Socket sock;
     private InputStream in;
     private OutputStream out;
+    private final boolean ppsMode;
+
+    public TelnetProbe() {
+        this.ppsMode = false;
+    }
+
+    public TelnetProbe(boolean ppsMode) {
+        this.ppsMode = ppsMode;
+    }
 
     public void run(final String host, final int port) {
         new Thread(new Runnable() {
@@ -32,7 +44,7 @@ public class TelnetProbe {
     }
 
     private void doRun(String host, int port) throws Exception {
-        XLog.line("telnet 连接 " + host + ":" + port + " ...");
+        XLog.line("telnet 连接 " + host + ":" + port + (ppsMode ? "（PPS 模式）" : ""));
         sock = new Socket();
         sock.connect(new InetSocketAddress(host, port), 3000);
         sock.setSoTimeout(250);
@@ -41,58 +53,61 @@ public class TelnetProbe {
 
         String acc = readFor(1200);
         XLog.line("BANNER: " + oneLine(acc));
-
-        // 等 login: 提示（有的机器 banner 与 login 分两段）
-        if (!acc.toLowerCase().contains("login:")) acc += readFor(1200);
+        if (!acc.toLowerCase().contains("login:")) acc += readFor(1500);
 
         boolean logged = false;
         String[] passes = {"root", "717", "qnx", "public"};
         for (int attempt = 0; attempt < 2 && !logged; attempt++) {
             if (!acc.toLowerCase().contains("login:")) {
-                XLog.line("没等到 login: 提示，原始输出: " + oneLine(acc));
+                XLog.line("没等到 login: 提示");
                 break;
             }
             write("\r\nroot\r\n");
             String p = readFor(1500);
-            XLog.line("login 后: " + oneLine(p));
-            if (p.toLowerCase().contains("assword") || p.toLowerCase().contains("password")) {
+            if (p.toLowerCase().contains("assword")) {
                 for (String pw : passes) {
                     write(pw + "\r\n");
                     String r = readFor(1500);
                     if (isShell(r)) {
                         XLog.line("登录成功，口令 = " + pw);
                         logged = true;
-                        acc = r;
                         break;
                     }
-                    XLog.line("口令 " + pw + " -> " + oneLine(r));
                     if (!(r.toLowerCase().contains("login:") || r.toLowerCase().contains("incorrect"))) break;
                 }
             }
         }
-
         if (!logged) {
-            XLog.line("telnet 未登录成功（口令未知或不允许），后续命令跳过");
+            XLog.line("telnet 未登录成功");
             return;
         }
 
-        String[] cmds = {
-                "id",
+        String[] cmds = ppsMode ? new String[]{
+                "uname -a",
+                "pps",
+                "pps -h",
+                "ls /pps",
+                "ls /pps/services",
+                "ls /pps/services/pps",
+                "ls /proc/boot",
+                "mount",
+                "pidin | grep -i pps",
+                "pidin | grep -i -E 'hud|screen'",
+                "exit"
+        } : new String[]{
                 "uname -a",
                 "ls -l /persistence/hud_overlay",
                 "which pps",
-                "ls /proc/boot | head -40",
-                "mount | grep -i -E 'pps|fs' | head -10",
-                "pidin | grep -i -E 'hud|pps|screen|can' | head -20",
+                "ls /proc/boot",
                 "exit"
         };
+
         for (String c : cmds) {
             XLog.line("$ " + c);
             write(c + "\r\n");
-            String r = readFor(1400);
+            String r = readFor(1600);
             if (!r.isEmpty()) {
-                String clean = r.replace("\r", "").replaceAll("\\n{3,}", "\n\n");
-                XLog.line("  " + clean.replace("\n", "\n  "));
+                XLog.line("  " + r.replace("\r", "").replaceAll("\\n{3,}", "\n\n").replace("\n", "\n  "));
             }
         }
     }
@@ -101,7 +116,7 @@ public class TelnetProbe {
         if (s == null) return false;
         String t = s.toLowerCase();
         if (t.contains("incorrect")) return false;
-        return t.contains("#") || t.contains("$ ") || t.contains("sh ");
+        return t.contains("#") || t.contains("$ ");
     }
 
     private void write(String s) throws Exception {
@@ -109,7 +124,6 @@ public class TelnetProbe {
         out.flush();
     }
 
-    /** 读一段时间内的所有输出，并处理 IAC 协商 */
     private String readFor(long ms) throws Exception {
         long end = System.currentTimeMillis() + ms;
         StringBuilder sb = new StringBuilder();
@@ -149,7 +163,7 @@ public class TelnetProbe {
                 }
                 if (b == '\n' || b == '\r' || (b >= 32 && b < 127)) sb.append((char) b);
             }
-            if (sb.length() > 20000) break;
+            if (sb.length() > 30000) break;
         }
         return sb.toString();
     }
