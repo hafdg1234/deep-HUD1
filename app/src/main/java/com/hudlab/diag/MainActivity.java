@@ -29,6 +29,12 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
+    /** 给 EditorActivity 复用：同一份状态与 Udp 句柄 */
+    public static volatile AmapState sState;
+    public static volatile HudUdp sUdp;
+    /** 布局编辑页打开时，主页面暂停推帧，避免两边抢画面 */
+    public static volatile boolean sEditorOpen;
+
     private HudUdp udp;
     private NaviSniffer sniffer;
     private CarProbe carProbe;
@@ -61,6 +67,29 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         XLog.init(this);
+        bindLog();
+
+        cfg = HudConfig.load(this);
+        sniffer = new NaviSniffer(this, state);
+        sState = state;
+        carProbe = new CarProbe(this);
+        setContentView(buildUi());
+        ensureUdp();
+
+        XLog.line("构建: cfg8 / 2026-12-09");
+        XLog.line("日志: " + XLog.path());
+        XLog.line("镜像: " + XLog.mirrorPath());
+        XLog.line("目标: " + udp.host() + ":" + udp.port());
+
+        sniffer.start();
+        startGps();
+        handler.postDelayed(statusTick, 500);
+    }
+
+    // ---------------- UI ----------------
+
+    /** 日志回到本页时重新绑定（EditorActivity 会临时接管） */
+    private void bindLog() {
         XLog.setListener(new XLog.Listener() {
             public void onLine(final String s) {
                 handler.post(new Runnable() {
@@ -74,24 +103,7 @@ public class MainActivity extends Activity {
                 });
             }
         });
-
-        cfg = HudConfig.load(this);
-        sniffer = new NaviSniffer(this, state);
-        carProbe = new CarProbe(this);
-        setContentView(buildUi());
-        ensureUdp();
-
-        XLog.line("构建: cfg5 / 2026-12-07");
-        XLog.line("日志: " + XLog.path());
-        XLog.line("镜像: " + XLog.mirrorPath());
-        XLog.line("目标: " + udp.host() + ":" + udp.port());
-
-        sniffer.start();
-        startGps();
-        handler.postDelayed(statusTick, 500);
     }
-
-    // ---------------- UI ----------------
 
     private View buildUi() {
         LinearLayout root = new LinearLayout(this);
@@ -137,6 +149,11 @@ public class MainActivity extends Activity {
                 }),
                 button("推网格", new View.OnClickListener() {
                     public void onClick(View v) { pushStill(Calib.grid(), "grid"); }
+                }),
+                button("布局编辑", new View.OnClickListener() {
+                    public void onClick(View v) {
+                        startActivity(new android.content.Intent(MainActivity.this, EditorActivity.class));
+                    }
                 })
         }));
 
@@ -240,6 +257,7 @@ public class MainActivity extends Activity {
         if (udp == null || !udp.host().equals(host) || udp.port() != port) {
             if (udp != null) udp.close();
             udp = new HudUdp(host, port);
+            sUdp = udp;
         }
     }
 
@@ -283,6 +301,7 @@ public class MainActivity extends Activity {
     private final Runnable hudTick = new Runnable() {
         public void run() {
             if (!hudOn) return;
+            if (sEditorOpen) { handler.postDelayed(this, 300); return; }
             try {
                 long now = System.currentTimeMillis();
                 if (now - lastFuelMs > 5000) {
@@ -512,6 +531,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        bindLog();
+        cfg = HudConfig.load(this);   // 从布局编辑页返回时拾取新值
         if (keepalive) handler.postDelayed(kaTick, 1000);
     }
 

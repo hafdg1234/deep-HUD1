@@ -52,6 +52,7 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS   # 可选�
 | **属性表** | 打印本车 `VehiclePropertyIds` 的 id/名称对照表 |
 | **直读车速油量** | 按属性名直接读（绕过 `getPropertyList()` 的权限过滤） |
 | **telnet 探针** | 连 `192.168.10.1:23`，试 root/root、root/717，跑 `id` / `uname -a` / `ls /persistence/hud_overlay` / `pidin` / `which pps` |
+| **布局编辑** | 打开独立的可视化调参页：预览 + 折叠组 + 滑块/±微调，改完点「保存并写日志」 |
 | **屏蔽高德HUD** | 把高德 uid 发往 9508 的 UDP 重定向到死端口 9699；App 无 su 时会打印命令，用 PC 跑 `tools/block_amap_hud.ps1` |
 
 ---
@@ -69,6 +70,16 @@ powershell -ExecutionPolicy Bypass -File .\tools\unblock_amap_hud.ps1   # 恢复
 规则不落盘，**重启后要重跑一次**。只影响它投 HUD，广播（`10001`/`60073`/`13012`）照常发。
 
 ---
+
+## 布局编辑页
+
+主界面点「布局编辑」进入，结构：
+
+1. 顶部 **预览**：480×240 缩小显示，红虚线=态势感知留空区，橙虚线=ACC 区，绿线=底板边界，棋盘格处为透明像素
+2. 中间 **折叠组**：底板/安全区、预计到达卡、车速、时间、油量条、限速牌、转向箭头、转向距离、剩余里程条、红绿灯、车道箭头
+3. 每项：滑块 + `-` / `+` 微调（每次 1）+ 当前值
+4. 开关 **实时推送 HUD**：拖动就直接上风挡看效果（编辑期间主页面自动暂停推帧）
+5. 底部 **运行日志**折叠区；「保存并写日志」会写 `layout.json` 并向日志追加一行 `LAYOUT_JSON {...}`，把这行发我就能把最终值写成默认
 
 ## layout.json
 
