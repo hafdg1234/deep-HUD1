@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
         setContentView(buildUi());
         ensureUdp();
 
-        XLog.line("构建: cfg8 / 2026-12-09b");
+        XLog.line("构建: cfg8 / 2026-12-09d");
         XLog.line("日志: " + XLog.path());
         XLog.line("镜像: " + XLog.mirrorPath());
         XLog.line("目标: " + udp.host() + ":" + udp.port());
@@ -166,6 +166,9 @@ public class MainActivity extends Activity {
                 }),
                 button("直读+扫描", new View.OnClickListener() {
                     public void onClick(View v) { carProbe.directRead(); carProbe.scanAll(); }
+                }),
+                button("厂商接口", new View.OnClickListener() {
+                    public void onClick(View v) { new VendorProbe().run(); }
                 })
         }));
 
@@ -482,7 +485,7 @@ public class MainActivity extends Activity {
                     udp.send(HudProto.hud1Empty(s));
                 }
             }, "ka").start();
-            handler.postDelayed(this, 1000);
+            handler.postDelayed(this, 500);
         }
     };
 

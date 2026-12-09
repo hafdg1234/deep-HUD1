@@ -84,28 +84,27 @@ public class TelnetProbe {
 
         String[] cmds = ppsMode ? new String[]{
                 "uname -a",
-                "pps",
-                "pps -h",
-                "ls /pps",
-                "ls /pps/services",
-                "ls /pps/services/pps",
-                "ls /proc/boot",
-                "mount",
-                "pidin | grep -i pps",
-                "pidin | grep -i -E 'hud|screen'",
+                "find /pps",
+                "ls /pps/hud",
+                "ls /pps/telltale",
+                "ls /pps/dynamicData",
+                "cat /pps/hud & sleep 2; slay -f cat; echo SNAP_HUD",
+                "cat /pps/telltale & sleep 2; slay -f cat; echo SNAP_TELLTALE",
+                "cat /pps/dynamicData & sleep 2; slay -f cat; echo SNAP_DYN",
+                "cat /pps/clusterConfig & sleep 2; slay -f cat; echo SNAP_CLUSTER",
+                "cat /pps/activeInd & sleep 2; slay -f cat; echo SNAP_ACTIVE",
                 "exit"
         } : new String[]{
                 "uname -a",
                 "ls -l /persistence/hud_overlay",
                 "which pps",
-                "ls /proc/boot",
                 "exit"
         };
 
         for (String c : cmds) {
             XLog.line("$ " + c);
             write(c + "\r\n");
-            String r = readFor(1600);
+            String r = readFor(ppsMode ? 2600 : 1600);
             if (!r.isEmpty()) {
                 XLog.line("  " + r.replace("\r", "").replaceAll("\\n{3,}", "\n\n").replace("\n", "\n  "));
             }
