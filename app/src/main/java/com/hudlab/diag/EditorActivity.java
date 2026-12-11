@@ -177,6 +177,17 @@ public class EditorActivity extends Activity {
         row(g9, "行距", cfg.lightRowGap, 10, 80, v -> cfg.lightRowGap = v);
         row(g9, "读秒偏移", cfg.cdDx, 0, 80, v -> cfg.cdDx = v);
         row(g9, "读秒字号", cfg.cdSize, 6, 40, v -> cfg.cdSize = v);
+        row(g9, "读秒倍率%", Math.round(cfg.lightCdScale * 100), 50, 200,
+                v -> cfg.lightCdScale = v / 100f);
+
+        LinearLayout gMap = group(list, "高德地图窗（截帧借用）");
+        check(gMap, "启用地图小窗", cfg.showAmap, v -> cfg.showAmap = v);
+        row(gMap, "源 X", cfg.amapSrcX, 0, 480, v -> cfg.amapSrcX = v);
+        row(gMap, "源 Y", cfg.amapSrcY, 0, 240, v -> cfg.amapSrcY = v);
+        row(gMap, "源 宽", cfg.amapSrcW, 20, 480, v -> cfg.amapSrcW = v);
+        row(gMap, "源 高", cfg.amapSrcH, 20, 240, v -> cfg.amapSrcH = v);
+        row(gMap, "贴 X", cfg.amapDstX, 0, 480, v -> cfg.amapDstX = v);
+        row(gMap, "贴 Y", cfg.amapDstY, 0, 240, v -> cfg.amapDstY = v);
 
         LinearLayout g10 = group(list, "车道箭头");
         row(g10, "中心 X", cfg.laneX, 0, 480, v -> cfg.laneX = v);

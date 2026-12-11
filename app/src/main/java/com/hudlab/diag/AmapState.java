@@ -50,10 +50,10 @@ public class AmapState {
         return lights.get(key);
     }
 
-    /** 该方向的灯是否还新鲜（2.5s 内有包） */
+    /** 该方向的灯是否还新鲜（4s 内有包；实测灯色切换有 2~3s 空窗） */
     public boolean lightFresh(int key) {
         LightState l = lights.get(key);
-        return l != null && System.currentTimeMillis() - l.ts <= 2500;
+        return l != null && System.currentTimeMillis() - l.ts <= 4000;
     }
 
     public int lightCount(int[] keys) {
@@ -90,7 +90,7 @@ public class AmapState {
         for (int k : order) {
             LightState l = lights.get(k);
             if (l == null) continue;
-            boolean fresh = System.currentTimeMillis() - l.ts <= 2500;
+            boolean fresh = System.currentTimeMillis() - l.ts <= 4000;
             sb.append(k).append(':').append(l.color).append('/').append(l.cd)
                     .append(fresh ? "" : "?").append(' ');
         }
@@ -120,6 +120,12 @@ public class AmapState {
     private volatile long vSpeedTs = 0;
     private volatile long ppsTs = 0;
     public volatile int ppsCount = 0;
+
+    /** 灯读秒倍率：实测部分路口 field 是实际秒×2，可调 0.5 校正 */
+    public volatile float lightCdScale = 1f;
+    /** 灯诊断：收到包数 / 最近一包时间 */
+    public volatile int lightPackets = 0;
+    public volatile long lightLastMs = 0;
 
     public boolean ppsFresh() {
         return System.currentTimeMillis() - ppsTs < 5000;
@@ -226,7 +232,7 @@ public class AmapState {
     public int lightLive(int key) {
         LightState l = lights.get(key);
         if (l == null) return -1;
-        if (System.currentTimeMillis() - l.ts > 2500) return -1;
+        if (System.currentTimeMillis() - l.ts > 4000) return -1;
         return l.cd >= 0 ? l.cd : -1;
     }
 
@@ -275,11 +281,19 @@ public class AmapState {
         int d = intOf(it, "dir", -1);
         int cd = intOf(it, "redLightCountDownSeconds", -1);
         if (st == -100) return;
+        lightPackets++;
+        lightLastMs = System.currentTimeMillis();
+
+        // waitRound>0 是更远的路口，混进来会“颜色跳变/读秒乱”
+        int waitRound = intOf(it, "waitRound", 0);
+        if (waitRound > 0) return;
+
         if (st < 0) {
             // 灯色切换中间有 1~3 秒 st=-1 的过渡段：只刷新时间戳，保留上一次颜色
             touchLight(d);
             return;
         }
+        if (cd >= 0) cd = Math.round(cd * lightCdScale);
         putLight(d, st, cd);
     }
 

@@ -85,21 +85,27 @@ public class PpsReader {
         loginOk = true;
         XLog.line("PPS 已登录，开始读 /pps/dynamicData");
 
-        // 每秒一次快照：cat 会阻塞，用后台 + slay 截断
-        out.write(("while true; do cat /pps/dynamicData & sleep 1; slay -f cat; done\r\n").getBytes("UTF-8"));
+        // 单次 cat 就能持续输出属性变化（PPS 订阅语义），不用循环+slay
+        out.write("cat /pps/dynamicData\r\n".getBytes("UTF-8"));
         out.flush();
 
         StringBuilder buf = new StringBuilder();
         byte[] b = new byte[4096];
         long lastLog = 0;
+        long lastData = System.currentTimeMillis();
         while (running) {
             int n;
             try {
                 n = in.read(b);
             } catch (java.net.SocketTimeoutException e) {
+                // 8 秒没有任何属性行 → 会话可能卡死，重连
+                if (System.currentTimeMillis() - lastData > 8000) {
+                    throw new Exception("PPS 8s 无数据，重连");
+                }
                 continue;
             }
             if (n < 0) throw new Exception("连接关闭");
+            lastData = System.currentTimeMillis();
             for (int i = 0; i < n; i++) {
                 char c = (char) (b[i] & 0xFF);
                 if (c == '\n' || c == '\r') {

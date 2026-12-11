@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 
@@ -34,6 +35,14 @@ public class HudRenderer {
     private final Paint numWide = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF rect = new RectF();
+    private final Rect srcRect = new Rect();
+    private final Paint imgPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private Bitmap amapFrame;
+
+    /** 高德整图（由 HudSniffer 截获），地图小窗从这里裁 */
+    public void setAmapFrame(Bitmap b) {
+        amapFrame = b;
+    }
     private final SimpleDateFormat FMT = new SimpleDateFormat("HH:mm", Locale.US);
 
     public HudRenderer() {
@@ -52,6 +61,19 @@ public class HudRenderer {
         drawBand(0, c.bandY, c.bandX2, c.bandAlpha);
         drawBand(c.bandVertX1, c.bandVertY, W, c.bandAlpha);
         drawBand(c.bandRightX1, c.bandRightY, c.bandRightX2, c.bandAlpha);
+
+        // 高德地图小窗（裁一块贴过来，其余元素全丢）
+        if (c.showAmap && amapFrame != null && !amapFrame.isRecycled()) {
+            int sx = Math.max(0, Math.min(c.amapSrcX, amapFrame.getWidth() - 1));
+            int sy = Math.max(0, Math.min(c.amapSrcY, amapFrame.getHeight() - 1));
+            int sw = Math.min(c.amapSrcW, amapFrame.getWidth() - sx);
+            int sh = Math.min(c.amapSrcH, amapFrame.getHeight() - sy);
+            if (sw > 0 && sh > 0) {
+                srcRect.set(sx, sy, sx + sw, sy + sh);
+                rect.set(c.amapDstX, c.amapDstY, c.amapDstX + sw, c.amapDstY + sh);
+                canvas.drawBitmap(amapFrame, srcRect, rect, imgPaint);
+            }
+        }
 
         // 每个元素按自己的坐标选裁剪区，这样在编辑页里娜里都能画出来
         if (c.showEta) pc(c, c.etaX, c.etaY, () -> drawEta(c, s));
@@ -384,10 +406,17 @@ public class HudRenderer {
         boolean nav = s.isNavigating();
 
         if (nav) {
-            // 导航：只显示路线对应方向那一盏，落在中间行
+            // 导航：优先路线方向；该方向没包时退回显示任意一个新鲜方向（避免路口后整块消失）
             int k = s.routeLightDir();
-            if (!s.lightFresh(k)) return;
-            drawLightRow(c, s, k, c.lightY + c.lightRowGap);
+            if (s.lightFresh(k)) {
+                drawLightRow(c, s, k, c.lightY + c.lightRowGap);
+            } else {
+                for (int i = 0; i < order.length; i++) {
+                    if (!s.lightFresh(order[i])) continue;
+                    drawLightRow(c, s, order[i], c.lightY + c.lightRowGap);
+                    break;
+                }
+            }
         } else {
             // 巡航：前方路口所有方向都显示（左/直/右）
             for (int i = 0; i < order.length; i++) {

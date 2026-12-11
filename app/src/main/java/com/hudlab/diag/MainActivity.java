@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private NaviSniffer sniffer;
     private CarProbe carProbe;
     private PpsReader pps;
+    private HudSniffer hudSniffer;
     private final AmapState state = new AmapState();
     private HudConfig cfg;
     private final HudRenderer renderer = new HudRenderer();
@@ -68,6 +69,16 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         XLog.init(this);
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            public void uncaughtException(Thread t, Throwable e) {
+                try {
+                    XLog.line("!!! 未捕获异常 " + t.getName() + ": " + e);
+                    StackTraceElement[] st = e.getStackTrace();
+                    for (int i = 0; i < Math.min(st.length, 10); i++) XLog.line("    at " + st[i]);
+                } catch (Throwable ignored) {}
+                android.os.Process.killProcess(android.os.Process.myPid());
+            }
+        });
         bindLog();
 
         cfg = HudConfig.load(this);
@@ -85,6 +96,8 @@ public class MainActivity extends Activity {
         sniffer.start();
         pps = new PpsReader(state);
         pps.start(currentHost(), 23);
+        hudSniffer = new HudSniffer(9600);
+        hudSniffer.start();
         startGps();
         handler.postDelayed(statusTick, 500);
     }
@@ -94,13 +107,28 @@ public class MainActivity extends Activity {
     /** 日志回到本页时重新绑定（EditorActivity 会临时接管） */
     private void bindLog() {
         XLog.setListener(new XLog.Listener() {
-            public void onLine(final String s) {
+            private final StringBuilder buf = new StringBuilder();
+            private long lastFlush;
+
+            public void onLine(String s) {
+                synchronized (buf) {
+                    buf.append(s).append('\n');
+                }
+                long now = System.currentTimeMillis();
+                if (now - lastFlush < 250) return;
+                lastFlush = now;
+                final String chunk;
+                synchronized (buf) {
+                    if (buf.length() == 0) return;
+                    chunk = buf.toString();
+                    buf.setLength(0);
+                }
                 handler.post(new Runnable() {
                     public void run() {
                         if (logView == null) return;
-                        logView.append(s + "\n");
-                        if (logView.getText().length() > 40000) {
-                            logView.setText(logView.getText().subSequence(20000, logView.getText().length()));
+                        logView.append(chunk);
+                        if (logView.getText().length() > 30000) {
+                            logView.setText(logView.getText().subSequence(15000, logView.getText().length()));
                         }
                     }
                 });
@@ -320,6 +348,8 @@ public class MainActivity extends Activity {
                     final int p = carProbe.fuelPct();
                     fuelPct = p;
                 }
+                state.lightCdScale = cfg.lightCdScale;
+                renderer.setAmapFrame(hudSniffer == null ? null : hudSniffer.lastFrame());
                 Bitmap b = renderer.render(state, cfg, fuelPct);
                 String key = fingerprint();
                 if (!key.equals(lastKey) || now - lastPushMs > 2500) {
@@ -366,7 +396,7 @@ public class MainActivity extends Activity {
     private String fingerprint() {
         return state.speedKmh() + "|" + state.limitKmh() + "|" + state.icon + "|"
                 + (state.isNavigating() ? "N" : "C") + "|"
-                + state.segRemainDis + "|" + state.remainDis + "|" + state.remainTime + "|"
+                + state.segRemainDis + "|" + state.remainDis + "|" + state.allDis + "|" + state.remainTime + "|"
                 + state.lightSummary() + "|"
                 + (state.fuelL < 0 ? "-1" : String.format(java.util.Locale.US, "%.1f", state.fuelL)) + "|"
                 + (state.dteKm < 0 ? "-1" : String.valueOf(Math.round(state.dteKm))) + "|"
@@ -497,6 +527,8 @@ public class MainActivity extends Activity {
 
     // ---------------- 状态栏 ----------------
 
+    private long lastBarLog;
+
     private final Runnable statusTick = new Runnable() {
         public void run() {
             if (statusView != null) {
@@ -507,12 +539,23 @@ public class MainActivity extends Activity {
                         ? String.format(java.util.Locale.US, "%.0fkm", state.dteKm)
                         : "--";
                 statusView.setText("车速 " + state.speedKmh() + "(" + state.speedSource() + ")"
-                        + "  限速 " + state.limitedSpeed
+                        + "  限速 " + state.limitKmh()
                         + "  油 " + oil + " 续 " + dte
                         + "  PPS " + (state.ppsFresh() ? "ok" : "断")
                         + "  灯 " + state.lightSummary()
                         + "  车道 " + (state.laneValid ? state.laneIcons.length : 0)
+                        + "  阿帧 " + (hudSniffer == null ? 0 : hudSniffer.frames())
                         + "  帧 " + pushOk);
+            }
+            long now = System.currentTimeMillis();
+            if (now - lastBarLog > 10000) {
+                lastBarLog = now;
+                XLog.line("状态 里程条=" + state.remainDis + "/" + state.allDis
+                        + " nav=" + state.isNavigating()
+                        + " 阿帧数=" + (hudSniffer == null ? 0 : hudSniffer.frames())
+                        + " 阿帧龄=" + (hudSniffer == null ? -1 : hudSniffer.ageMs())
+                        + " 灯收包=" + state.lightPackets
+                        + " 灯=" + state.lightSummary());
             }
             handler.postDelayed(this, 700);
         }
@@ -571,6 +614,7 @@ public class MainActivity extends Activity {
         if (sniffer != null) sniffer.stop();
         if (carProbe != null) carProbe.stop();
         if (pps != null) pps.stop();
+        if (hudSniffer != null) hudSniffer.stop();
         if (udp != null) {
             udp.send(HudProto.hud1Clear(seq++));
             udp.close();

@@ -29,7 +29,13 @@ public class NaviSniffer {
             } catch (Throwable t) {
                 XLog.line("解析广播异常: " + t);
             }
-            if (verbose) dump(intent);
+            if (verbose) {
+                try {
+                    dump(intent);
+                } catch (Throwable t) {
+                    XLog.line("dump 异常: " + t);
+                }
+            }
         }
     };
 

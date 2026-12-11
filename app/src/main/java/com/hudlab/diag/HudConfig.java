@@ -14,7 +14,7 @@ import java.io.FileOutputStream;
 public class HudConfig {
 
     /** 布局版本：默认值改了就要 +1，旧文件会自动被覆盖 */
-    public static final int CFG_VERSION = 10;
+    public static final int CFG_VERSION = 11;
 
     // 左区：x < safeRightX（避开态势感知 300..400）
     public int safeRightX = 300;
@@ -76,6 +76,14 @@ public class HudConfig {
     public boolean showLanes = true;
 
     public int laneX = 350, laneY = 6, laneSize = 26;
+
+    // ---- 高德地图小窗（从它推的整图里裁剪一块贴过来）----
+    public boolean showAmap = false;
+    public int amapSrcX = 0, amapSrcY = 0, amapSrcW = 480, amapSrcH = 240;
+    public int amapDstX = 0, amapDstY = 0;
+
+    /** 红绿灯读秒倍率（某些路口高德给的值是实际秒×2，设 0.5 校正） */
+    public float lightCdScale = 1f;
 
     public static File file(Context ctx) {
         File dir = ctx.getExternalFilesDir(null);
@@ -156,6 +164,14 @@ public class HudConfig {
             c.laneX = o.optInt("laneX", c.laneX);
             c.laneY = o.optInt("laneY", c.laneY);
             c.laneSize = o.optInt("laneSize", c.laneSize);
+            c.showAmap = o.optBoolean("showAmap", c.showAmap);
+            c.amapSrcX = o.optInt("amapSrcX", c.amapSrcX);
+            c.amapSrcY = o.optInt("amapSrcY", c.amapSrcY);
+            c.amapSrcW = o.optInt("amapSrcW", c.amapSrcW);
+            c.amapSrcH = o.optInt("amapSrcH", c.amapSrcH);
+            c.amapDstX = o.optInt("amapDstX", c.amapDstX);
+            c.amapDstY = o.optInt("amapDstY", c.amapDstY);
+            c.lightCdScale = (float) o.optDouble("lightCdScale", c.lightCdScale);
             c.showSpeed = o.optBoolean("showSpeed", c.showSpeed);
             c.showClock = o.optBoolean("showClock", c.showClock);
             c.showFuel = o.optBoolean("showFuel", c.showFuel);
@@ -229,6 +245,14 @@ public class HudConfig {
             o.put("laneX", laneX);
             o.put("laneY", laneY);
             o.put("laneSize", laneSize);
+            o.put("showAmap", showAmap);
+            o.put("amapSrcX", amapSrcX);
+            o.put("amapSrcY", amapSrcY);
+            o.put("amapSrcW", amapSrcW);
+            o.put("amapSrcH", amapSrcH);
+            o.put("amapDstX", amapDstX);
+            o.put("amapDstY", amapDstY);
+            o.put("lightCdScale", lightCdScale);
             o.put("showSpeed", showSpeed);
             o.put("showClock", showClock);
             o.put("showFuel", showFuel);
