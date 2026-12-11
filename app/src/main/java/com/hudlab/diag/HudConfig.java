@@ -14,7 +14,7 @@ import java.io.FileOutputStream;
 public class HudConfig {
 
     /** 布局版本：默认值改了就要 +1，旧文件会自动被覆盖 */
-    public static final int CFG_VERSION = 8;
+    public static final int CFG_VERSION = 9;
 
     // 左区：x < safeRightX（避开态势感知 300..400）
     public int safeRightX = 300;
@@ -41,6 +41,8 @@ public class HudConfig {
     public int clockX = 46, clockY = 188, clockSize = 22;
 
     public int fuelX1 = 16, fuelX2 = 132, fuelY = 214, fuelH = 5;
+    /** 油箱容积（升），用于把 PPS 的 Fuel 换算成百分比；大狗 1.5T/2.0T 均按 57L 起 */
+    public int fuelCapacity = 57;
 
     // 限速牌回到车速右侧（左区）
     public int limitX = 270, limitY = 200, limitR = 16;
@@ -124,6 +126,7 @@ public class HudConfig {
             c.fuelX1 = o.optInt("fuelX1", c.fuelX1);
             c.fuelX2 = o.optInt("fuelX2", c.fuelX2);
             c.fuelY = o.optInt("fuelY", c.fuelY);
+            c.fuelCapacity = o.optInt("fuelCapacity", c.fuelCapacity);
             c.limitX = o.optInt("limitX", c.limitX);
             c.limitY = o.optInt("limitY", c.limitY);
             c.limitR = o.optInt("limitR", c.limitR);
@@ -194,6 +197,7 @@ public class HudConfig {
             o.put("fuelX1", fuelX1);
             o.put("fuelX2", fuelX2);
             o.put("fuelY", fuelY);
+            o.put("fuelCapacity", fuelCapacity);
             o.put("limitX", limitX);
             o.put("limitY", limitY);
             o.put("limitR", limitR);

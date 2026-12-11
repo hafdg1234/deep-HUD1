@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private HudUdp udp;
     private NaviSniffer sniffer;
     private CarProbe carProbe;
+    private PpsReader pps;
     private final AmapState state = new AmapState();
     private HudConfig cfg;
     private final HudRenderer renderer = new HudRenderer();
@@ -82,6 +83,8 @@ public class MainActivity extends Activity {
         XLog.line("目标: " + udp.host() + ":" + udp.port());
 
         sniffer.start();
+        pps = new PpsReader(state);
+        pps.start(currentHost(), 23);
         startGps();
         handler.postDelayed(statusTick, 500);
     }
@@ -361,9 +364,11 @@ public class MainActivity extends Activity {
     }
 
     private String fingerprint() {
-        return state.speedKmh() + "|" + state.limitedSpeed + "|" + state.icon + "|"
+        return state.speedKmh() + "|" + state.limitKmh() + "|" + state.icon + "|"
                 + state.segRemainDis + "|" + state.remainDis + "|" + state.remainTime + "|"
-                + state.lightSummary() + "|" + fuelPct + "|"
+                + state.lightSummary() + "|"
+                + (state.fuelL < 0 ? "-1" : String.format(java.util.Locale.US, "%.1f", state.fuelL)) + "|"
+                + (state.dteKm < 0 ? "-1" : String.valueOf(Math.round(state.dteKm))) + "|"
                 + (state.laneValid ? state.laneIcons.length : -1) + "|"
                 + (System.currentTimeMillis() / 60000) + "|" + (state.etaText == null ? "" : state.etaText);
     }
@@ -494,12 +499,19 @@ public class MainActivity extends Activity {
     private final Runnable statusTick = new Runnable() {
         public void run() {
             if (statusView != null) {
-                statusView.setText("车速 " + state.speedKmh() + "  限速 " + state.limitedSpeed
-                        + "  段剩 " + HudRenderer.distText(state.segRemainDis)
-                        + "  总剩 " + HudRenderer.distText(state.remainDis)
+                String oil = state.fuelL >= 0
+                        ? String.format(java.util.Locale.US, "%.1fL", state.fuelL)
+                        : "--";
+                String dte = state.dteKm >= 0
+                        ? String.format(java.util.Locale.US, "%.0fkm", state.dteKm)
+                        : "--";
+                statusView.setText("车速 " + state.speedKmh() + "(" + state.speedSource() + ")"
+                        + "  限速 " + state.limitedSpeed
+                        + "  油 " + oil + " 续 " + dte
+                        + "  PPS " + (state.ppsFresh() ? "ok" : "断")
                         + "  灯 " + state.lightSummary()
                         + "  车道 " + (state.laneValid ? state.laneIcons.length : 0)
-                        + "  帧 " + pushOk + "  油 " + (fuelPct < 0 ? "--" : fuelPct + "%"));
+                        + "  帧 " + pushOk);
             }
             handler.postDelayed(this, 700);
         }
@@ -557,6 +569,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacksAndMessages(null);
         if (sniffer != null) sniffer.stop();
         if (carProbe != null) carProbe.stop();
+        if (pps != null) pps.stop();
         if (udp != null) {
             udp.send(HudProto.hud1Clear(seq++));
             udp.close();

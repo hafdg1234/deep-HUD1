@@ -56,7 +56,7 @@ public class HudRenderer {
         // 每个元素按自己的坐标选裁剪区，这样在编辑页里娜里都能画出来
         if (c.showEta) pc(c, c.etaX, c.etaY, () -> drawEta(c, s));
         if (c.showClock) pc(c, c.clockX, c.clockY, () -> drawClock(c));
-        if (c.showFuel) pc(c, c.fuelX1, c.fuelY, () -> drawFuel(c, fuelPct));
+        if (c.showFuel) pc(c, c.fuelX1, c.fuelY, () -> drawFuel(c, s));
         if (c.showSpeed) pc(c, c.speedX, c.speedY, () -> drawSpeed(c, s));
         if (c.showLimit) pc(c, c.limitX, c.limitY, () -> drawLimit(c, s));
         if (c.showTurn) pc(c, c.turnX, c.turnY, () -> drawTurnBlock(c, s));
@@ -209,7 +209,7 @@ public class HudRenderer {
     // ---------------- 限速牌 ----------------
 
     private void drawLimit(HudConfig c, AmapState s) {
-        int v = s.limitedSpeed;
+        int v = s.limitKmh();
         fill.setColor(0xE6FFFFFF);
         canvas.drawCircle(c.limitX, c.limitY, c.limitR, fill);
 
@@ -226,7 +226,12 @@ public class HudRenderer {
 
     // ---------------- 时间/油量条 ----------------
 
-    private void drawFuel(HudConfig c, int pct) {
+    private void drawFuel(HudConfig c, AmapState s) {
+        float fuel = s.fuelL;
+        int pct = -1;
+        if (fuel >= 0 && c.fuelCapacity > 0) {
+            pct = Math.round(fuel * 100f / c.fuelCapacity);
+        }
         // 轨道
         fill.setColor(0x66FFFFFF);
         rect.set(c.fuelX1, c.fuelY - c.fuelH / 2f, c.fuelX2, c.fuelY + c.fuelH / 2f);
@@ -242,7 +247,14 @@ public class HudRenderer {
         text.setTextSize(9);
         text.setTextAlign(Paint.Align.LEFT);
         text.setColor(C_DIM);
-        canvas.drawText(pct >= 0 ? ("油 " + pct + "%") : "油 --", c.fuelX1, c.fuelY - 8, text);
+        String label;
+        if (fuel >= 0) {
+            label = String.format(Locale.US, "油 %.1fL", fuel);
+            if (s.dteKm >= 0) label += String.format(Locale.US, " · 续 %.0fkm", s.dteKm);
+        } else {
+            label = "油 --";
+        }
+        canvas.drawText(label, c.fuelX1, c.fuelY - 8, text);
     }
 
     // ---------------- 右下：转向 + 剩余公里 + 进度条 ----------------

@@ -108,13 +108,75 @@ public class AmapState {
     public volatile double gpsSpeed = -1;
     private volatile long gpsTs = 0;
 
-    /** 车速：先只用高德 CUR_SPEED（他要的是零延迟），GPS 仅当高德没数据时兑底；不做平滑 */
+    // ---- 车辆信号（QNX PPS /pps/dynamicData）----
+    public volatile float fuelL = -1;          // 油量（升）
+    public volatile float dteKm = -1;          // 续航（km）
+    public volatile float ifeLH = -1;          // 瞬时油耗（L/h）
+    public volatile int vSpeedLimit = -1;      // 电子眼限速
+    public volatile float vSpeed = -1;         // 表速
+    public volatile int vGear = -1;
+    public volatile float vCoolant = -1;
+    public volatile int vOdometer = -1;
+    private volatile long vSpeedTs = 0;
+    private volatile long ppsTs = 0;
+    public volatile int ppsCount = 0;
+
+    public boolean ppsFresh() {
+        return System.currentTimeMillis() - ppsTs < 5000;
+    }
+
+    public long ppsAge() {
+        return ppsTs == 0 ? -1 : System.currentTimeMillis() - ppsTs;
+    }
+
+    /** 解析一行 PPS 属性：KEY:type:value */
+    public void applyPps(String key, String value) {
+        ppsTs = System.currentTimeMillis();
+        ppsCount++;
+        try {
+            switch (key) {
+                case "Fuel": fuelL = Float.parseFloat(value); break;
+                case "DTE": dteKm = Float.parseFloat(value); break;
+                case "IFE": ifeLH = Float.parseFloat(value); break;
+                case "BiasedVehicleSpeedkm":
+                    vSpeed = Float.parseFloat(value);
+                    vSpeedTs = System.currentTimeMillis();
+                    break;
+                case "TBTElectronicEyeSpeedLimit":
+                    vSpeedLimit = (int) Float.parseFloat(value);
+                    break;
+                case "GearShiftIndication": vGear = (int) Float.parseFloat(value); break;
+                case "CoolantTemperature": vCoolant = Float.parseFloat(value); break;
+                case "Odometer": vOdometer = (int) Float.parseFloat(value); break;
+                default: break;
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** 车速：PPS 表速 > 高德 CUR_SPEED > GPS；都不做平滑 */
     public int speedKmh() {
+        if (vSpeed >= 0 && System.currentTimeMillis() - vSpeedTs < 3000) {
+            return (int) Math.round(vSpeed);
+        }
         if (curSpeed >= 0) return curSpeed;
         if (gpsSpeed >= 0 && System.currentTimeMillis() - gpsTs < 3000) {
             return (int) Math.round(gpsSpeed);
         }
         return -1;
+    }
+
+    /** 有效限速：高德优先，其次 PPS 的电子眼限速 */
+    public int limitKmh() {
+        if (limitedSpeed > 0) return limitedSpeed;
+        if (vSpeedLimit > 0) return vSpeedLimit;
+        return -1;
+    }
+
+    public String speedSource() {
+        if (vSpeed >= 0 && System.currentTimeMillis() - vSpeedTs < 3000) return "PPS";
+        if (curSpeed >= 0) return "高德";
+        if (gpsSpeed >= 0 && System.currentTimeMillis() - gpsTs < 3000) return "GPS";
+        return "无";
     }
 
     public void onGps(double speedMs) {
