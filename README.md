@@ -1,8 +1,4 @@
 # HudDiag —— 哈弗大狗 HUD（V1：可调布局的完整界面）
-U=$(pm list packages -U | grep -i autonavi | sed 's/.*uid://')
-echo uid=$U
-iptables -t nat -I OUTPUT 1 -p udp -d 192.168.10.1 --dport 9508 -m owner --uid-owner $U -j REDIRECT --to-ports 9600
-iptables -t nat -S OUTPUT | grep 9600
 
 单 APK，两种模式：
 
