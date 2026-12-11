@@ -365,6 +365,7 @@ public class MainActivity extends Activity {
 
     private String fingerprint() {
         return state.speedKmh() + "|" + state.limitKmh() + "|" + state.icon + "|"
+                + (state.isNavigating() ? "N" : "C") + "|"
                 + state.segRemainDis + "|" + state.remainDis + "|" + state.remainTime + "|"
                 + state.lightSummary() + "|"
                 + (state.fuelL < 0 ? "-1" : String.format(java.util.Locale.US, "%.1f", state.fuelL)) + "|"
@@ -500,7 +501,7 @@ public class MainActivity extends Activity {
         public void run() {
             if (statusView != null) {
                 String oil = state.fuelL >= 0
-                        ? String.format(java.util.Locale.US, "%.1fL", state.fuelL)
+                        ? (state.fuelPercent() + "%")
                         : "--";
                 String dte = state.dteKm >= 0
                         ? String.format(java.util.Locale.US, "%.0fkm", state.dteKm)

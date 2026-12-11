@@ -227,11 +227,8 @@ public class HudRenderer {
     // ---------------- 时间/油量条 ----------------
 
     private void drawFuel(HudConfig c, AmapState s) {
-        float fuel = s.fuelL;
-        int pct = -1;
-        if (fuel >= 0 && c.fuelCapacity > 0) {
-            pct = Math.round(fuel * 100f / c.fuelCapacity);
-        }
+        int pct = s.fuelPercent();
+        float liters = s.fuelLiters(c.fuelCapacity);
         // 轨道
         fill.setColor(0x66FFFFFF);
         rect.set(c.fuelX1, c.fuelY - c.fuelH / 2f, c.fuelX2, c.fuelY + c.fuelH / 2f);
@@ -244,17 +241,27 @@ public class HudRenderer {
             rect.set(c.fuelX1, c.fuelY - c.fuelH / 2f, x2, c.fuelY + c.fuelH / 2f);
             canvas.drawRoundRect(rect, c.fuelH, c.fuelH, fill);
         }
-        text.setTextSize(9);
+        text.setTextSize(c.fuelTextSize);
         text.setTextAlign(Paint.Align.LEFT);
-        text.setColor(C_DIM);
+        text.setColor(0xFFFFFFFF);
         String label;
-        if (fuel >= 0) {
-            label = String.format(Locale.US, "油 %.1fL", fuel);
-            if (s.dteKm >= 0) label += String.format(Locale.US, " · 续 %.0fkm", s.dteKm);
+        if (pct >= 0) {
+            label = pct + "%";
+            if (liters >= 0) label += String.format(Locale.US, " %.0fL", liters);
+            if (s.dteKm >= 0) label += String.format(Locale.US, "  续%.0fkm", s.dteKm);
         } else {
             label = "油 --";
         }
-        canvas.drawText(label, c.fuelX1, c.fuelY - 8, text);
+        canvas.drawText(label, c.fuelX1, c.fuelY - 7, text);
+
+        if (c.showFuelEco) {
+            String eco = s.ecoText();
+            if (eco.length() > 0) {
+                text.setTextSize(Math.max(8, c.fuelTextSize - 2));
+                text.setColor(C_DIM);
+                canvas.drawText(eco, c.fuelX1, c.fuelY - 7 - c.fuelTextSize - 1, text);
+            }
+        }
     }
 
     // ---------------- 右下：转向 + 剩余公里 + 进度条 ----------------
@@ -274,13 +281,10 @@ public class HudRenderer {
         rect.set(c.distX1, c.distY - c.distH / 2f, c.distX2, c.distY + c.distH / 2f);
         canvas.drawRoundRect(rect, c.distH, c.distH, fill);
 
-        // 没导航/没下一个转向距离：只留一整条灰线
-        if (s.segRemainDis <= 0) return;
+        // 无导航：只留一整条灰线
+        if (!s.isNavigating() || s.remainDis < 0 || s.allDis <= 0) return;
 
-        float ratio = 0.5f;
-        if (s.segRemainDis > 0) {
-            ratio = Math.max(0f, Math.min(1f, s.segRemainDis / 1000f));
-        }
+        float ratio = Math.max(0f, Math.min(1f, s.remainDis / (float) s.allDis));
         float x = c.distX1 + (c.distX2 - c.distX1) * (1f - ratio);
         fill.setColor(C_GREEN);
         rect.set(x, c.distY - c.distH / 2f, c.distX2, c.distY + c.distH / 2f);
@@ -377,32 +381,104 @@ public class HudRenderer {
      */
     private void drawLights(HudConfig c, AmapState s) {
         int[] order = {1, 2, 4};
-        int fresh = s.lightCount(order);
-        if (fresh <= 0) return;
-        boolean single = fresh == 1;
+        boolean nav = s.isNavigating();
 
-        for (int i = 0; i < order.length; i++) {
-            int k = order[i];
-            boolean ok = s.lightFresh(k);
-            if (single && !ok) continue;
-
-            float y = single ? c.lightY + c.lightRowGap : c.lightY + i * c.lightRowGap;
-            int color = 0x30FFFFFF;
-            int live = -1;
-            if (ok) {
-                AmapState.LightState l = s.light(k);
-                color = colorOf(l.color);
-                live = s.lightLive(k);
+        if (nav) {
+            // 导航：只显示路线对应方向那一盏，落在中间行
+            int k = s.routeLightDir();
+            if (!s.lightFresh(k)) return;
+            drawLightRow(c, s, k, c.lightY + c.lightRowGap);
+        } else {
+            // 巡航：前方路口所有方向都显示（左/直/右）
+            for (int i = 0; i < order.length; i++) {
+                int k = order[i];
+                if (!s.lightFresh(k)) continue;
+                drawLightRow(c, s, k, c.lightY + i * c.lightRowGap);
             }
-            drawChevron(c.lightX, y, c.lightSize, lightDirIcon(k), color,
-                    Math.max(2.5f, c.lightSize * 0.15f));
-            if (live < 0) continue;
+        }
+    }
 
-            num.setTextAlign(Paint.Align.LEFT);
-            num.setColor(color);
-            num.setTextSize(c.cdSize);
-            canvas.drawText(String.valueOf(live),
-                    c.lightX + c.cdDx, y + c.cdSize * 0.36f, num);
+    private void drawLightRow(HudConfig c, AmapState s, int k, float y) {
+        AmapState.LightState l = s.light(k);
+        if (l == null) return;
+        int color = colorOf(l.color);
+        int live = s.lightLive(k);
+        drawRefArrow(c.lightX, y, c.lightSize, lightDirIcon(k), color);
+        if (live < 0) return;
+        num.setTextAlign(Paint.Align.LEFT);
+        num.setColor(color);
+        num.setTextSize(c.cdSize);
+        canvas.drawText(String.valueOf(live), c.lightX + c.cdDx, y + c.cdSize * 0.36f, num);
+    }
+
+    /**
+     * 按参考图绘制的箭头：粗杆 + 90° 人字头，方角（MITER），无外圈/无底色。
+     * icon：1 直 / 2 左 / 3 右 / 6 掉头
+     */
+    private void drawRefArrow(float cx, float cy, float s, int icon, int color) {
+        float w = Math.max(3f, s * 0.26f);
+        float arm = s * 0.28f;
+        float tip = s * 0.46f;
+        float shaft = s * 0.42f;
+
+        fill.setColor(color);
+        stroke.setColor(color);
+        stroke.setStrokeWidth(w);
+        stroke.setStrokeCap(Paint.Cap.BUTT);
+        stroke.setStrokeJoin(Paint.Join.MITER);
+
+        switch (icon) {
+            case 2: { // 左
+                float tx = cx - tip;
+                path.reset();
+                path.moveTo(tx, cy);
+                path.lineTo(tx + arm, cy - arm);
+                path.moveTo(tx, cy);
+                path.lineTo(tx + arm, cy + arm);
+                canvas.drawPath(path, stroke);
+                rect.set(tx + arm * 0.55f, cy - w / 2f, cx + shaft, cy + w / 2f);
+                canvas.drawRect(rect, fill);
+                break;
+            }
+            case 3: { // 右
+                float tx = cx + tip;
+                path.reset();
+                path.moveTo(tx, cy);
+                path.lineTo(tx - arm, cy - arm);
+                path.moveTo(tx, cy);
+                path.lineTo(tx - arm, cy + arm);
+                canvas.drawPath(path, stroke);
+                rect.set(cx - shaft, cy - w / 2f, tx - arm * 0.55f, cy + w / 2f);
+                canvas.drawRect(rect, fill);
+                break;
+            }
+            case 6: { // 掉头
+                path.reset();
+                path.moveTo(cx + s * 0.24f, cy + s * 0.44f);
+                path.lineTo(cx + s * 0.24f, cy - s * 0.06f);
+                path.lineTo(cx - s * 0.24f, cy - s * 0.06f);
+                path.lineTo(cx - s * 0.24f, cy + s * 0.22f);
+                canvas.drawPath(path, stroke);
+                path.reset();
+                path.moveTo(cx - s * 0.24f, cy + s * 0.46f);
+                path.lineTo(cx - s * 0.24f - arm, cy + s * 0.46f - arm);
+                path.moveTo(cx - s * 0.24f, cy + s * 0.46f);
+                path.lineTo(cx - s * 0.24f + arm, cy + s * 0.46f - arm);
+                canvas.drawPath(path, stroke);
+                break;
+            }
+            default: { // 直
+                float ty = cy - tip;
+                path.reset();
+                path.moveTo(cx, ty);
+                path.lineTo(cx - arm, ty + arm);
+                path.moveTo(cx, ty);
+                path.lineTo(cx + arm, ty + arm);
+                canvas.drawPath(path, stroke);
+                rect.set(cx - w / 2f, ty + arm * 0.55f, cx + w / 2f, cy + shaft);
+                canvas.drawRect(rect, fill);
+                break;
+            }
         }
     }
 
@@ -592,9 +668,28 @@ public class HudRenderer {
         for (int i = 0; i < n; i++) {
             float cx = x0 + i * (w + gap) + w / 2f;
             boolean advised = s.laneAdvised[i];
-            int col = advised ? 0xFFFFFFFF : 0xFF8A94A0;   // 不透明，避免与下层叠加出残影
-            drawChevron(cx, top + h * 0.5f, h, 1, col, advised ? 3.2f : 2.0f);
+            int col = advised ? 0xFFFFFFFF : 0xFF8A94A0;
+            drawRefArrow(cx, top + h * 0.5f, h, laneIconToDir(s.laneIcons[i]), col);
         }
+
+        // 车道分隔线，看起来像“车道划分”
+        stroke.setStrokeWidth(1f);
+        stroke.setColor(0x44FFFFFF);
+        for (int i = 0; i <= n; i++) {
+            float lx = x0 + i * (w + gap) - gap / 2f;
+            canvas.drawLine(lx, top + h * 0.18f, lx, top + h * 0.86f, stroke);
+        }
+    }
+
+    /**
+     * 高德车道图集 id → 箭头方向（粗映射，后续可用实际图标校准）：
+     * 0-2 直行 / 3-8 左转 / 9-14 右转 / ≥15 推荐车道按直行，含 32 视为右转
+     */
+    private int laneIconToDir(int id) {
+        if (id >= 24 && id <= 31) return 3;   // 右
+        if (id >= 32 && id <= 39) return 3;
+        if (id >= 16 && id <= 23) return 2;   // 左
+        return 1;                              // 直
     }
 
     // ---------------- 格式化 ----------------

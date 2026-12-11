@@ -63,6 +63,11 @@ public class EditorActivity extends Activity {
         state.laneIcons = new int[]{16, 15, 32};
         state.laneAdvised = new boolean[]{true, true, false};
         state.laneValid = true;
+        state.fuelL = 26.0f;
+        state.dteKm = 156f;
+        state.ifeLH = 0.9f;
+        state.vSpeed = 68f;
+        state.vSpeedLimit = 70;
         udp = MainActivity.sUdp;
 
         setContentView(buildUi());
@@ -141,6 +146,9 @@ public class EditorActivity extends Activity {
         row(g4, "起点 X", cfg.fuelX1, 0, 480, v -> cfg.fuelX1 = v);
         row(g4, "终点 X", cfg.fuelX2, 0, 480, v -> cfg.fuelX2 = v);
         row(g4, "Y", cfg.fuelY, 0, 240, v -> cfg.fuelY = v);
+        row(g4, "文字字号", cfg.fuelTextSize, 6, 30, v -> cfg.fuelTextSize = v);
+        row(g4, "油箱容积", cfg.fuelCapacity, 30, 120, v -> cfg.fuelCapacity = v);
+        check(g4, "显示瞬时油耗", cfg.showFuelEco, v -> cfg.showFuelEco = v);
 
         LinearLayout g5 = group(list, "限速牌");
         row(g5, "X", cfg.limitX, 0, 480, v -> cfg.limitX = v);
@@ -344,6 +352,20 @@ public class EditorActivity extends Activity {
         r.addView(plus);
         r.addView(val);
         body.addView(r);
+    }
+
+    /** 一行开关 */
+    private void check(LinearLayout body, String label, boolean value, java.util.function.Consumer<Boolean> setter) {
+        CheckBox cb = new CheckBox(this);
+        cb.setText(label);
+        cb.setTextSize(11);
+        cb.setTextColor(0xFFAEC3D6);
+        cb.setChecked(value);
+        cb.setOnCheckedChangeListener((b, checked) -> {
+            setter.accept(checked);
+            onChange();
+        });
+        body.addView(cb);
     }
 
     private Button small(String text) {

@@ -118,8 +118,8 @@ public class PpsReader {
             if (now - lastLog > 30000) {
                 lastLog = now;
                 XLog.line("PPS 存活 值数=" + state.ppsCount
-                        + " 油=" + fmt(state.fuelL) + "L 续航=" + fmt(state.dteKm)
-                        + "km 瞬时=" + fmt(state.ifeLH) + "L/h 表速=" + fmt(state.vSpeed)
+                        + " 油=" + fmt(state.fuelL) + "% 续航=" + fmt(state.dteKm)
+                        + "km 瞬时=" + fmt(state.ifeLH) + " 表速=" + fmt(state.vSpeed)
                         + " 限速=" + state.vSpeedLimit);
             }
         }

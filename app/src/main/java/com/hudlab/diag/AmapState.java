@@ -153,16 +153,19 @@ public class AmapState {
         } catch (Throwable ignored) {}
     }
 
-    /** 车速：PPS 表速 > 高德 CUR_SPEED > GPS；都不做平滑 */
+    /** 车速：强制 PPS 表速；丢信号时短时用高德；GPS 弃用 */
     public int speedKmh() {
         if (vSpeed >= 0 && System.currentTimeMillis() - vSpeedTs < 3000) {
             return (int) Math.round(vSpeed);
         }
-        if (curSpeed >= 0) return curSpeed;
-        if (gpsSpeed >= 0 && System.currentTimeMillis() - gpsTs < 3000) {
-            return (int) Math.round(gpsSpeed);
-        }
+        if (curSpeed >= 0 && System.currentTimeMillis() - last10001 < 6000) return curSpeed;
         return -1;
+    }
+
+    public String speedSource() {
+        if (vSpeed >= 0 && System.currentTimeMillis() - vSpeedTs < 3000) return "PPS";
+        if (curSpeed >= 0 && System.currentTimeMillis() - last10001 < 6000) return "高德";
+        return "无";
     }
 
     /** 有效限速：高德优先，其次 PPS 的电子眼限速 */
@@ -172,11 +175,38 @@ public class AmapState {
         return -1;
     }
 
-    public String speedSource() {
-        if (vSpeed >= 0 && System.currentTimeMillis() - vSpeedTs < 3000) return "PPS";
-        if (curSpeed >= 0) return "高德";
-        if (gpsSpeed >= 0 && System.currentTimeMillis() - gpsTs < 3000) return "GPS";
-        return "无";
+    /** 是否在导航（10001 有包且确实有路线距离） */
+    public boolean isNavigating() {
+        return System.currentTimeMillis() - last10001 < 6000 && (remainDis > 0 || segRemainDis > 0);
+    }
+
+    /** 导航时应看的灯方向：1 左 / 2 直 / 4 右（由 ICON 推导） */
+    public int routeLightDir() {
+        if (icon == 2) return 1;
+        if (icon == 3) return 4;
+        return 2;
+    }
+
+    /** 瞬时油耗文本：车自己就是“行驶 L/100km、驻车 L/h”，直接透传 */
+    public String ecoText() {
+        if (ifeLH < 0) return "";
+        int spd = speedKmh();
+        if (spd >= 3) {
+            return String.format(java.util.Locale.US, "%.1fL/100km", ifeLH);
+        }
+        return String.format(java.util.Locale.US, "%.1fL/h", ifeLH);
+    }
+
+    /** Fuel 字段实测是百分比（加油后 100，低油 9.2），不是升 */
+    public int fuelPercent() {
+        if (fuelL < 0) return -1;
+        return (int) Math.round(Math.max(0f, Math.min(100f, fuelL)));
+    }
+
+    public float fuelLiters(int capacity) {
+        int p = fuelPercent();
+        if (p < 0) return -1;
+        return capacity * p / 100f;
     }
 
     public void onGps(double speedMs) {
@@ -279,6 +309,8 @@ public class AmapState {
         }
     }
 
+    private volatile String lastLaneSig = "";
+
     private void parse13012(Intent it) {
         try {
             Object o = it.getExtras() == null ? null : it.getExtras().get("EXTRA_DRIVE_WAY");
@@ -315,6 +347,19 @@ public class AmapState {
             laneAdvised = adv;
             laneValid = true;
             laneTs = System.currentTimeMillis();
+
+            // 车道一变就记一行，方便校准 icon→形状映射（不用开广播 dump）
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < n; i++) {
+                if (i > 0) sb.append(',');
+                sb.append(icons[i]);
+                if (adv[i]) sb.append('*');
+            }
+            String sig = sb.toString();
+            if (!sig.equals(lastLaneSig)) {
+                lastLaneSig = sig;
+                XLog.line("车道变更 " + sig);
+            }
         } catch (Throwable t) {
             XLog.line("解析车道失败: " + t);
         }

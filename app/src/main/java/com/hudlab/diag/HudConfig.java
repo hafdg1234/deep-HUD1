@@ -14,7 +14,7 @@ import java.io.FileOutputStream;
 public class HudConfig {
 
     /** 布局版本：默认值改了就要 +1，旧文件会自动被覆盖 */
-    public static final int CFG_VERSION = 9;
+    public static final int CFG_VERSION = 10;
 
     // 左区：x < safeRightX（避开态势感知 300..400）
     public int safeRightX = 300;
@@ -36,24 +36,28 @@ public class HudConfig {
     // 车道箭头：态势感知上方 300..400 × 0..40
     public boolean showLaneTop = true;
 
-    public int speedX = 205, speedY = 192, speedSize = 64;
-    public int unitX = 205, unitY = 226, unitSize = 12;
-    public int clockX = 46, clockY = 188, clockSize = 22;
+    public int speedX = 237, speedY = 194, speedSize = 40;
+    public int unitX = 237, unitY = 231, unitSize = 12;
+    public int clockX = 46, clockY = 196, clockSize = 22;
 
-    public int fuelX1 = 16, fuelX2 = 132, fuelY = 214, fuelH = 5;
+    public int fuelX1 = 16, fuelX2 = 191, fuelY = 235, fuelH = 5;
     /** 油箱容积（升），用于把 PPS 的 Fuel 换算成百分比；大狗 1.5T/2.0T 均按 57L 起 */
     public int fuelCapacity = 57;
+    /** 油量文字字号 */
+    public int fuelTextSize = 12;
+    /** 是否显示瞬时油耗行（行驶 L/100km，驻车 L/h） */
+    public boolean showFuelEco = true;
 
     // 限速牌回到车速右侧（左区）
-    public int limitX = 270, limitY = 200, limitR = 16;
+    public int limitX = 301, limitY = 213, limitR = 15;
 
     public int etaX = 6, etaY = 22, etaW = 146, etaH = 78;
 
     // 转向与剩余里程放在态势感知下方的底带
-    public int turnX = 320, turnY = 218, turnSize = 20;
-    public int turnDistX = 344, turnDistY = 224, turnDistSize = 16;
+    public int turnX = 394, turnY = 209, turnSize = 20;
+    public int turnDistX = 414, turnDistY = 216, turnDistSize = 16;
 
-    public int distX1 = 392, distX2 = 472, distY = 228, distH = 5;
+    public int distX1 = 278, distX2 = 472, distY = 233, distH = 5;
 
     public int lightX = 414, lightY = 120, lightSize = 24, lightGap = 8;
     public int lightRowGap = 34;
@@ -127,6 +131,8 @@ public class HudConfig {
             c.fuelX2 = o.optInt("fuelX2", c.fuelX2);
             c.fuelY = o.optInt("fuelY", c.fuelY);
             c.fuelCapacity = o.optInt("fuelCapacity", c.fuelCapacity);
+            c.fuelTextSize = o.optInt("fuelTextSize", c.fuelTextSize);
+            c.showFuelEco = o.optBoolean("showFuelEco", c.showFuelEco);
             c.limitX = o.optInt("limitX", c.limitX);
             c.limitY = o.optInt("limitY", c.limitY);
             c.limitR = o.optInt("limitR", c.limitR);
@@ -198,6 +204,8 @@ public class HudConfig {
             o.put("fuelX2", fuelX2);
             o.put("fuelY", fuelY);
             o.put("fuelCapacity", fuelCapacity);
+            o.put("fuelTextSize", fuelTextSize);
+            o.put("showFuelEco", showFuelEco);
             o.put("limitX", limitX);
             o.put("limitY", limitY);
             o.put("limitR", limitR);
